@@ -1,0 +1,249 @@
+
+
+--- TABLES ---
+Document Title	Business Requirements Document — Star Air Airline Revenue and Settlement Platform
+Project Name	Star Air Revenue Intelligence and Settlement Analytics Platform
+Document Version	1.0
+Status	Draft for Review
+Date	August 2026
+Prepared By	Data Engineering Team
+Reviewed By	Business Analysis Team
+Approved By	TBD — Pending Stakeholder Sign-Off
+Classification	Internal — Confidential
+Related Documents	Source System Analysis (SSA-POC), Source-to-Target Mapping (STTM-POC), Business User Document (BUD)
+
+Version	Date	Author	Description of Change
+1.0	August 2026	Data Engineering Team	Initial draft based on BUD, SSA, and STTM
+
+Pain Point	Description
+BP-01  Profitability Leakage	Profitability is impacted by refunds, agent commissions, passenger discounts, and interline billing rejections. There is no consolidated view of these leakage factors against gross revenue.
+BP-02  Revenue Visibility	Lack of consolidated visibility into business performance and revenue insights prevents effective strategic and operational decision-making.
+BP-03  Route and Traffic Insights	Operational challenges exist in identifying the busiest routes, understanding ticket booking volumes, and tracking actual passenger travel statistics.
+BP-04  Interline Billing Disputes	Interline billing issues with partner airlines — including rejected billing claims — are managed manually with no systematic tracking of accepted versus rejected settlement amounts.
+
+Objective ID	Objective	Business Pain Addressed
+BO-001	Provide route-level revenue visibility by airport, city, and country to support route profitability analysis and commercial decision-making.	BP-01, BP-02
+BO-002	Enable cabin class revenue performance analysis to support pricing strategy and yield management decisions.	BP-01, BP-02
+BO-003	Identify and monitor the busiest routes by ticket booking volume and actual passenger uplift (travelled coupons).	BP-03
+BO-004	Establish consolidated visibility into interline billing partner settlements including billed, accepted, and disputed amounts by partner carrier.	BP-04
+BO-005	Enable travel agent channel analysis covering commission paid, booking volume, and refund and cancellation activity by agent, agent type, and controlling location.	BP-01, BP-02
+BO-006	Support multi-currency revenue reporting through consistent application of date-accurate exchange rates across all reporting areas.	BP-02
+
+Data Domain	Description
+Ticket Sales Consolidation	Ticket header data (carrier, agent, currency, fare, commission, discount, sale date) and coupon-level detail (origin/destination airports, booking class, tax components, form of payment, coupon status) from the TicketMaster and Sales source tables.
+Master Data — Carriers	Airline carrier master data including IATA carrier code, carrier name, and country of registration.
+Master Data — Airports & Locations	Airport master data including IATA airport code, airport name, city, and country. Supports the Country → City → Airport geographic hierarchy.
+Master Data — Booking Classes	Reservation Booking Designator (RBD) codes and corresponding cabin tier classifications (Economy, Business, First Class, Business Premium, Premium Economy) and descriptions.
+Master Data — Travel Agents	Travel agent data including agent name, city, country, location type classification (AO/BSP/GSA), and supervising controlling location.
+Flight Schedule Reference	Scheduled flight master data including flight number, operational date, carrier, origin/destination airports, seat capacity by cabin class, and flight status.
+Currency Exchange Rates	Historical currency exchange rate pairs with effective date ranges to support date-accurate multi-currency conversion and full rate history preservation.
+Interline Inward Billing	Inward interline billing data from partner airlines — billing and operating carrier, billed/accepted/rejected amounts per coupon, billing stage, and billing date.
+Card Payment Settlement	Credit/debit card settlement transaction data including airline, transaction country, sale value (local currency), billing value (USD), invoice date, card type, sale/refund classification, and chargeback amounts.
+Business Intelligence Reports	The five business intelligence reports defined in Section 13 (Reporting Requirements).
+
+Role	Stakeholder Title	Responsibility
+Executive Sponsor	Chief Financial Officer (CFO)	Ultimate accountability for project investment and business benefit realisation.
+Business Owner	Head of Revenue Management	Business requirements authority; report acceptance sign-off; key user of route and cabin class reports.
+Primary Business User	Revenue Management Analysts	Primary consumers of route revenue, cabin class, and busiest route reports.
+Primary Business User	Finance and Accounting Team	Consumers of card settlement, tax, and multi-currency revenue reports.
+Primary Business User	Interline Settlement Team	Consumers of partner airline revenue share and payment status report (RR-004).
+Primary Business User	Travel Agent Relations Team	Consumers of travel agency commission, refunds, and cancellations report (RR-005).
+Subject Matter Expert	IT Operations / Source System Administrators	Source data providers; responsible for granting data access and confirming source system structures.
+Project Team	Data Engineering Team	Technical delivery of the platform; STTM and SSA owners.
+Project Team	Business Analysis Team	Business requirements documentation; BRD owner; stakeholder liaison.
+
+FR ID	Requirement Name	Requirement Description and Business Traceability
+FR-001	Ticket Revenue Consolidation	The platform shall consolidate ticket sales data at both the ticket header level and the individual coupon (flight segment) level, capturing carrier, travel agent, sale date, booking class, origin/destination airports, and financial amounts (fare, commission, discount) for each transaction. Traces to: BO-001, BO-002, BO-005.
+FR-002	Travel Agent Channel Analysis	The platform shall capture and retain travel agent attributes — including agent name, city, country, location type (Airline Office, BSP, General Sales Agent), and supervising controlling location — to enable analysis of booking volume, commission earned, and refund activity by agent and agent channel. Traces to: BO-005.
+FR-003	Cabin Class Revenue Breakdown	The platform shall categorize revenue, commissions, and discounts by Reservation Booking Designator (RBD) code and cabin tier (Economy, Business, First Class, Business Premium, Premium Economy), supporting yield management and pricing decisions. Traces to: BO-002.
+FR-004	Route Performance Analysis	The platform shall link each coupon (flight segment) to its origin and destination airports, including city and country of each airport, enabling route-level analysis at airport, city, and country levels. Traces to: BO-001, BO-003.
+FR-005	Interline Billing Visibility	The platform shall capture interline inward billing data per coupon, including billing carrier, operating carrier, billed amounts (coupon, commission, discount), accepted amounts, and rejected amounts, and billing stage. Traces to: BO-004.
+FR-006	Card Payment Settlement Tracking	The platform shall capture credit and debit card settlement data including carrier, transaction country, sale value (local currency), billing value (USD), invoice details, card type, sale/refund classification, and chargeback amounts. Traces to: BO-002.
+FR-007	Multi-Currency Revenue Reporting	The platform shall apply date-effective exchange rates to convert transaction amounts from local sale currencies to a base reporting currency, enabling consistent cross-currency revenue comparison across all five reports. Traces to: BO-006.
+FR-008	Historical Exchange Rate Preservation	The platform shall preserve the full history of exchange rate changes, retaining prior rate versions with their effective date ranges so that historical revenue figures can be accurately restated at the rates active on the transaction date. Traces to: BO-006.
+FR-009	Tax Component Transparency	The platform shall capture up to three tax components (code and amount) per coupon and derive a total tax collected figure, supporting tax liability reporting and gross-to-net fare analysis. Traces to: BO-001, BO-002.
+FR-010	Form of Payment Tracking	The platform shall capture up to three forms of payment (code and amount) per coupon, enabling payment method analysis and reconciliation with card settlement data. Traces to: BO-002.
+FR-011	Coupon Status Tracking	The platform shall capture and retain the status of each coupon (USED, OPEN, VOID, REFUND) to support distinction between revenue-recognized transactions (USED coupons) and unearned or reversed transactions. Traces to: BO-003, BO-005.
+FR-012	Flight Capacity Reference	The platform shall maintain a reference of scheduled flights including flight number, operational date, carrier, origin/destination airports, and seat capacity by cabin class (First, Business, Economy), to support capacity and route schedule reference reporting. Traces to: BO-003.
+FR-013	Time Period Reporting Dimensions	The platform shall support time-based analysis at day, month, quarter, and year levels, with a dedicated flight year-quarter label (YYYY-Q#, e.g., 2024-Q1) for flight-based period reporting consistent with airline industry convention. Traces to: BO-001 through BO-005.
+
+NFR ID	Category	Requirement Description
+NFR-001	Data Accuracy	All consolidated revenue, commission, and settlement figures must be reconcilable to source system totals within a ±0.5% tolerance threshold to be agreed with the business prior to go-live.
+NFR-002	Data Freshness	Business reports must reflect source data updated on a defined scheduled refresh frequency, to be agreed with the business and IT Operations during implementation planning.
+NFR-003	Historical Data Retention	The platform must retain a minimum of three years of historical transactional data to support year-over-year and multi-period trend analysis.
+NFR-004	Data Accessibility	Business reports must be accessible to authorized users through the designated reporting interface without requiring direct access to the underlying operational source systems.
+NFR-005	Scalability	The platform must support current source data volumes (approximately 5 million ticket records, 3.6 million coupon-level sales events, 955K interline billing records, and 3.6 million card settlement records) and must accommodate anticipated data volume growth without degradation in report refresh performance.
+NFR-006	Data Consistency	Business entities — carriers, airports, agents, booking classes — must have consistent, unified definitions and naming conventions applied uniformly across all five reports. Definitions must align with those documented in the Source System Analysis and Source-to-Target Mapping.
+NFR-007	Auditability	All data records must include creation and last-updated timestamps to support data lineage tracing, reconciliation, and audit requirements.
+NFR-008	Currency Accuracy	Multi-currency conversions must apply the exchange rate that was active on the specific date of each transaction. Use of current-period or averaged rates for historical transactions is not permitted.
+
+BR ID	Business Rule Name	Rule Definition
+BR-001	Revenue Recognition	A ticket coupon is considered revenue-generating only when its Coupon Status is USED — confirming the passenger physically travelled on that flight segment. OPEN, VOID, and REFUND coupons must not be included in recognized revenue figures.
+BR-002	Net Ticket Revenue Formula	Net Revenue per coupon = Ticket Amount − Commission Amount − Discount Amount. This is the standard revenue figure for route and cabin class reporting.
+BR-003	Total Tax Calculation	Total Tax Amount per coupon = COALESCE(Tax Component 1 Amount, 0) + COALESCE(Tax Component 2 Amount, 0) + COALESCE(Tax Component 3 Amount, 0). A coupon may have one, two, or three tax components; missing components are treated as zero.
+BR-004	Interline Settlement Stages	Interline billing records progress through defined workflow stages: Billed (initial claim raised by partner airline) → Accepted (approved for payment by Star Air) or Rejected (disputed; not payable). Only Accepted amounts constitute confirmed payable obligations.
+BR-005	Exchange Rate Date-Accuracy	The exchange rate applied to any transaction must be the rate that was active on the transaction date — sale date for ticket transactions; billed date for interline billing; invoice date for card settlement. Use of any other rate date is prohibited.
+BR-006	Agent Location Type Classification	Travel agents are classified into exactly one of three location types: AO (Airline Office — Star Air's own offices), BSP (Billing Settlement Plan — industry standard agency billing), or GSA (General Sales Agent — appointed regional sales agents). Location type determines reporting channel grouping.
+BR-007	Route Definition	A route is defined as a unique origin airport–destination airport pair associated with a coupon. Route reporting may be aggregated to origin city–destination city or origin country–destination country levels using the Country → City → Airport geographic hierarchy.
+BR-008	Flight Year-Quarter Label	The flight reporting period label is defined as the format YYYY-Q# (e.g., 2024-Q1) derived from the coupon's flight date. This label is used for time-period grouping in flight-based reports.
+BR-009	Cabin Class Hierarchy	Each Reservation Booking Designator (RBD) code maps to exactly one cabin tier (Class of Travel). The hierarchy is: Cabin Tier → RBD Code. An RBD code cannot belong to more than one cabin tier.
+BR-010	Carrier Identity Keys	Each carrier is uniquely identified by its IATA Carrier Code. The numeric Carrier Number is a secondary identifier. Both are retained in the platform; IATA Carrier Code is the primary join key for carrier lookups.
+BR-011	Airport Geographic Hierarchy	The geographic hierarchy for location-based analysis is: Country → City → Airport. Each airport belongs to exactly one city; each city belongs to exactly one country. This hierarchy applies to both origin and destination analysis.
+BR-012	Coupon-Ticket Relationship	A single ticket may contain one or more coupons, each representing a distinct flight segment in the passenger's journey. Financial totals at ticket level (Ticket Amount, Commission, Discount) apply to the full ticket; tax and form-of-payment details are captured at the coupon level.
+BR-013	Card Settlement Currency	Card settlement values are recorded in two currencies: the local sale currency (currency of the card transaction) and the USD billing currency (standardized settlement value). Both are retained. Chargeback amounts reduce effective card settlement revenue.
+BR-014	Interline Billing Typo — Source	The source column BILLED_DISCOUNT_AMOUT in the Inward source table contains a known typographical error ("AMOUT" instead of "AMOUNT"). This is a pre-existing source system defect. The column name must not be renamed at source; the issue is documented for data lineage purposes.
+
+Property	Detail
+Definition	Represents an airline operating passenger flights. Includes Star Air and all partner airlines involved in interline billing agreements.
+Key Attributes	IATA Carrier Code, Numeric Carrier Number, Airline Name, Country of Registration
+Hierarchy	Country → Carrier
+Source → Target	Carrier source table → DIM_CARRIER
+Used In	FACT_SALES (ticket issuer), FACT_INWARD (billing and operating carrier), FACT_CCD_SETTLEMENT (settlement airline)
+
+Property	Detail
+Definition	Represents a physical airport serving as an origin or destination for passenger flight segments. Includes the city and country to which each airport belongs.
+Key Attributes	IATA Airport Code, Airport Name, City Code, City Name, Country Code, Country Name
+Hierarchy	Country → City → Airport
+Source → Target	Airport source table (consolidates City and Country reference data) → DIM_AIRPORT
+Used In	FACT_SALES (origin and destination per coupon), FACT_CCD_SETTLEMENT (transaction country)
+
+Property	Detail
+Definition	Represents a travel agency or airline office authorised to sell Star Air tickets. Each agent is classified by location type and supervised by a controlling location.
+Key Attributes	Agent Code, Agent Name, Agent Address, Agent City, Country, Location Type (AO/BSP/GSA), Controlling Location Code, Controlling Location Name, Controlling Location City
+Hierarchy	Country → City → Agent → Controlling Location
+Source → Target	AgentSL source table (consolidates ControllingLocations data) → DIM_AGENTS
+Used In	FACT_SALES (booking agent)
+
+Property	Detail
+Definition	Represents a Reservation Booking Designator (RBD) fare code, each of which belongs to a specific cabin tier. Defines the fare level within a cabin class.
+Key Attributes	RBD Code, Class of Travel (cabin tier code), Cabin Tier Description (Economy/Business/First/etc.), RBD Description
+Hierarchy	Cabin Tier → RBD Code
+Source → Target	BookingClass source table (consolidates ClassofTravel reference data) → DIM_BOOKING_CLASS
+Used In	FACT_SALES (fare/cabin class per coupon)
+
+Property	Detail
+Definition	Represents a scheduled flight departure for a specific flight number on a specific operational date. Includes route, carrier, and seat capacity by cabin class.
+Key Attributes	Flight Number, Flight Date, From Airport Code, To Airport Code, Carrier, Flight Type, Flight Status, First Class Seats, Business Class Seats, Economy Class Seats, Tail Number
+Hierarchy	Carrier → Flight Number → Flight Date
+Source → Target	FlightMaster source table → DIM_FLIGHTS (reference; not a standalone analytical dimension)
+Used In	Route and capacity reference data
+
+Property	Detail
+Definition	Represents a currency conversion rate between a source and target currency pair, valid for a defined effective date range. Multiple historical versions of each currency pair are preserved.
+Key Attributes	From Currency Code and Description, To Currency Code and Description, Rate Type, Exchange Rate Multiplier, Effective Date From, Effective Date To, Is Current (active version flag)
+Hierarchy	From Currency → To Currency → Rate Type
+Source → Target	ExchangeRate source table (consolidates Currency reference data) → DIM_EXCHANGERATE (SCD Type 2)
+Used In	FACT_SALES, FACT_INWARD, FACT_CCD_SETTLEMENT (currency conversion)
+
+Property	Detail
+Definition	The primary passenger sales transaction entity. Represents a single airline ticket issued to a passenger, containing ticket-level financial totals and the issuing carrier and agent. A ticket contains one or more Coupons.
+Key Attributes	Ticket Number (degenerate dimension), Carrier, Agent, Document Type, Fare Currency, Ticket Amount, Commission Amount, Discount Amount, Sale Date
+Hierarchy	Carrier → Ticket Number
+Source → Target	TicketMaster source table → FACT_SALES (header-level financial measures)
+Used In	FACT_SALES (ticket header), FACT_INWARD (ticket reference), FACT_CCD_SETTLEMENT (settlement reference)
+
+Property	Detail
+Definition	Represents a single flight segment within a ticket — the finest grain of ticket revenue data. Each coupon records the segment's origin, destination, booking class, tax components, form-of-payment details, and status.
+Key Attributes	Ticket Number, Coupon Number, From Airport, To Airport, RBD Code, Coupon Status, Tax Code 1/2/3, Tax Amount 1/2/3, FOP Code 1/2/3, FOP Amount 1/2/3, Flight Year-Quarter
+Hierarchy	Ticket → Coupon
+Source → Target	Sales source table → FACT_SALES (coupon-level detail)
+Used In	FACT_SALES (primary grain)
+
+Property	Detail
+Definition	Represents a billing claim raised by a partner airline to Star Air for a specific coupon (flight segment) that the partner airline operated. Each billing event tracks the settlement stage and financial amounts.
+Key Attributes	Ticket Number, Coupon Number, Billing Carrier, Operating Carrier, Billing Currency, Billed Date, Stage (Billed/Accepted/Rejected), Billed/Accepted/Rejected Coupon Amount, Commission Amount, Discount Amount
+Hierarchy	Billing Carrier → Ticket → Coupon
+Source → Target	Inward source table → FACT_INWARD
+Used In	FACT_INWARD
+
+Property	Detail
+Definition	Represents a credit or debit card payment settlement event linked to a ticket invoice. Records the settlement in both local sale currency and USD billing currency.
+Key Attributes	Ticket Number, Invoice Number, Airline, Airport/Country, Sale Currency Code, Billing Currency Code, Card Type, Sale/Refund Flag, Sale Value, Billing Value (USD), Chargeback Amount, Invoice Date, Chargeback Date
+Hierarchy	Country → Currency → Airline → Invoice
+Source → Target	CCD_Settlement source table → FACT_CCD_SETTLEMENT
+Used In	FACT_CCD_SETTLEMENT
+
+Attribute	Detail
+Purpose	Identify revenue performance by origin–destination route across different geographic levels (airport, city, country) to support route profitability analysis and commercial decision-making. Addresses BP-01 and BP-02.
+Reporting Dimensions	Origin Airport, Destination Airport, Origin City, Destination City, Origin Country, Destination Country, Carrier, Month, Quarter, Year, Flight Year-Quarter
+Measures	Gross Ticket Revenue, Commission Amount, Discount Amount, Total Tax Amount, Net Revenue (Gross − Commission − Discount)
+Filters	Date Range (Month / Quarter / Year), Carrier, Origin Country, Destination Country
+Refresh Frequency	Monthly refresh; available on-demand within the reporting cycle
+Requirement Traces	FR-001, FR-004, FR-007, FR-009, FR-013 | BO-001
+
+Attribute	Detail
+Purpose	Analyse revenue distribution across cabin classes (Economy, Business, First Class) and individual booking classes (RBD codes) to support pricing strategy and yield management. Addresses BP-01 and BP-02.
+Reporting Dimensions	Cabin Tier (Economy/Business/First/etc.), RBD Code, Carrier, Travel Agent, Origin–Destination Route, Month, Quarter, Year
+Measures	Gross Ticket Revenue, Commission Amount, Discount Amount, Net Revenue, Booking Count (coupon count)
+Filters	Date Range, Cabin Tier, Carrier, Agent
+Refresh Frequency	Monthly refresh; available on-demand
+Requirement Traces	FR-001, FR-003, FR-007, FR-013 | BO-002
+
+Attribute	Detail
+Purpose	Identify high-demand routes by both ticket booking volume (all coupon statuses) and actual passenger uplift (USED coupons only) to support operational planning and capacity allocation. Addresses BP-03.
+Reporting Dimensions	Origin Airport, Destination Airport, Origin Country, Destination Country, Month, Quarter, Year
+Measures	Total Bookings (all statuses), Actual Passengers Travelled (USED coupons), Booking-to-Travel Ratio (%), Void Count, Refund Count
+Filters	Date Range, Origin Country, Destination Country, Carrier
+Refresh Frequency	Monthly refresh; available on-demand
+Requirement Traces	FR-001, FR-004, FR-011, FR-012, FR-013 | BO-003
+
+Attribute	Detail
+Purpose	Track interline billing settlement performance with partner airlines — including accepted and disputed amounts — to enable proactive dispute management and partner settlement reconciliation. Addresses BP-04.
+Reporting Dimensions	Billing Carrier (Partner Airline), Operating Carrier, Settlement Stage (Billed/Accepted/Rejected), Billing Currency, Billed Date Month/Quarter/Year
+Measures	Total Billed Coupon Amount, Total Accepted Coupon Amount, Total Rejected Coupon Amount, Billed Commission, Accepted Commission, Rejected Commission, Billed Discount, Accepted Discount, Rejected Discount; Derived: Acceptance Rate (%), Rejection Rate (%)
+Filters	Date Range (Billed Date), Billing Carrier, Settlement Stage
+Refresh Frequency	Monthly refresh; available on-demand
+Requirement Traces	FR-005, FR-007, FR-013 | BO-004
+
+Attribute	Detail
+Purpose	Analyse travel agent channel effectiveness — commission costs, booking volumes, refund and void activity — enabling agent performance evaluation and channel strategy decisions. Addresses BP-01 and BP-02.
+Reporting Dimensions	Travel Agent, Agent Location Type (AO/BSP/GSA), Controlling Location, Agent City, Agent Country, Carrier, Month, Quarter, Year
+Measures	Gross Ticket Revenue, Commission Paid, Discount Granted, Net Revenue (post-commission and discount), Refund Count (REFUND coupons), Void Count (VOID coupons), Cancellation Rate (Void+Refund as % of total bookings)
+Filters	Date Range, Agent Location Type, Country, Carrier, Agent
+Refresh Frequency	Monthly refresh; available on-demand
+Requirement Traces	FR-001, FR-002, FR-007, FR-011, FR-013 | BO-005
+
+ID	Assumption Category	Assumption Statement
+A-001	Source System Stability	All ten approved source systems (Carrier, Airport, BookingClass, AgentSL, FlightMaster, ExchangeRate, TicketMaster, Sales, Inward, CCD_Settlement) are stable and accessible for initial data load and ongoing scheduled refresh.
+A-002	Pre-existing Source Data Quality	Source data quality issues identified during profiling — including the typographical error in the Inward source column BILLED_DISCOUNT_AMOUT and null agent addresses — are pre-existing defects in the source system. They will be documented but not corrected at source.
+A-003	Exchange Rate Historical Coverage	Exchange rate data is available in the ExchangeRate source table for all currency pairs present in ticket, interline, and card settlement transactions, covering the required historical period.
+A-004	Base Reporting Currency	The reporting base currency will be formally agreed with the business prior to implementation. UAE Dirham (AED) is assumed as the primary base currency given Star Air's headquarters location in the United Arab Emirates.
+A-005	Report Completeness from Ten Sources	All five required business intelligence reports (RR-001 through RR-005) can be fully served from the ten approved source tables without requiring access to additional source systems.
+A-006	Chargeback Data Maturity	The Chargeback Amount field in the CCD_Settlement source table is currently 100% null in the available dataset. This is a data maturity issue, not a structural defect. The field is retained in the platform and will populate as chargeback events are recorded.
+A-007	Agent-Controlling Location Stability	Agent-to-controlling-location assignments are stable and changes are infrequent. Controlling location details are captured as agent attributes rather than a separate slowly-changing dimension.
+A-008	Interline Scope Limited to Inward Billing	Interline billing in scope is limited to inward billing — partner airlines billing Star Air for segments they operated. Outward billing (Star Air billing other airlines) is excluded from this project.
+
+ID	Constraint Category	Constraint Description
+C-001	Report Scope Fixed	This BRD is limited to the five business intelligence reports specified in the BUD. Additional reports require a separate requirements exercise and amendment to this document.
+C-002	Source System Boundary	The platform must use only the ten approved source tables identified in the Source System Analysis. Incorporating new source systems requires formal SSA amendment and re-scoping of this BRD.
+C-003	No Passenger PII	Reporting must not expose passenger personally identifiable information (PII). Tickets are identified by ticket number only. No passenger name, contact information, or loyalty number is within scope.
+C-004	Exchange Rate Dependency	Revenue reporting in base currency is dependent on exchange rates being available for all active currency pairs. Missing exchange rates for specific dates will result in unconverted revenue gaps in multi-currency reports.
+C-005	Historical Data Coverage Limit	Historical data coverage is bounded by what is available in the operational source systems. The platform cannot report on periods for which no source data exists.
+C-006	Three Tax Components Maximum	The platform design supports a maximum of three tax components per coupon (Tax Code 1/2/3 and Tax Amount 1/2/3), consistent with the structure of the Sales source table. Tickets with more than three tax components cannot be accurately captured without a structural change.
+C-007	Three Payment Methods Maximum	The platform design supports a maximum of three forms of payment per coupon (FOP Code 1/2/3 and FOP Amount 1/2/3). Transactions with more than three payment methods cannot be captured without a structural change.
+
+ID	Dependency	Description
+D-001	Source System Availability	All ten source systems must be available and accessible for scheduled data extraction. Any source system unavailability will delay data refresh and report accuracy.
+D-002	Exchange Rate Data Completeness	Accurate multi-currency revenue reporting is dependent on the ExchangeRate source table containing complete rate data for all currency pairs present in ticket sales, interline billing, and card settlement transactions.
+D-003	SSA Approval	The Source System Analysis (SSA-POC) has been completed and approved. This BRD is consistent with the approved SSA. Any changes to source table scope must be reflected in both the SSA and this BRD simultaneously.
+D-004	STTM Approval	The Source-to-Target Mapping (STTM-POC) has been completed and approved. Business rule changes that affect data transformation or target table design must be reflected in the STTM and reviewed against this BRD.
+D-005	Reporting Tool Selection	This BRD defines report content requirements only. Selection of the business intelligence and reporting tool for visual report delivery is a separate dependency outside the scope of this document.
+D-006	Stakeholder Availability	Business stakeholder availability for user acceptance testing and business rule validation is required prior to sign-off. Delayed stakeholder engagement may impact project timeline.
+
+Risk ID	Risk Description	Likelihood	Impact	Mitigation
+R-001	Data Quality — Incomplete or inconsistent source data (e.g., missing exchange rates, null controlling locations, null agent addresses) may result in gaps or inaccuracies in reports.	Medium	High	Data profiling completed during SSA phase; null handling rules documented in STTM. Data quality gate before go-live.
+R-002	Exchange Rate Coverage — Exchange rates may be missing for some currency pair and date combinations, causing unconverted revenue gaps in multi-currency reports.	Medium	High	Exchange rate completeness validation required as a data quality gate during initial load and each subsequent refresh.
+R-003	Interline Billing Stage Changes — Source data may include records where the billing stage (Billed/Accepted/Rejected) changes over time. Without proper incremental loading, the platform may reflect stale settlement positions.	Medium	Medium	Delta load strategy based on Billed Date and Stage field confirmed in SSA. Stage field included as granularity component.
+R-004	Source System Schema Changes — Changes to source system table structures (e.g., additional tax or payment columns, renamed fields) would require STTM amendment and may break existing reports.	Low	High	Change management process to be agreed with IT Operations. SSA and STTM version-controlled with formal amendment procedure.
+R-005	Report Adoption — Business users may continue using manual reporting methods if platform report outputs do not match existing business definitions or terminology.	Medium	Medium	Business rule definitions validated with stakeholder SMEs before implementation. User acceptance testing with representative business users prior to go-live.
+R-006	Data Volume Growth — Transaction volumes (tickets, coupons, settlements) will grow over time. Platform performance must be validated at projected future volumes, not only current volumes.	High	Low	Scalability defined as a non-functional requirement (NFR-005). Volume growth considered in platform design.
+
+SC ID	Criterion	Definition of Success
+SC-001	Report Delivery	All five business intelligence reports (RR-001 through RR-005) are delivered, tested, and accessible to authorized business users through the designated reporting interface.
+SC-002	Revenue Reconciliation	Gross ticket revenue, commission, and discount figures reported in RR-001 and RR-002 are reconcilable to source system (TicketMaster) totals within ±0.5% tolerance.
+SC-003	Interline Settlement Accuracy	The partner airline payment status report (RR-004) accurately reflects billed, accepted, and rejected amounts by partner carrier and billing stage, reconcilable to the Inward source table.
+SC-004	Currency Conversion Accuracy	Multi-currency revenue figures are converted using date-accurate exchange rates with no gaps for active currency pairs present in the data. Exchange rate used for each transaction is traceable.
+SC-005	Geographic Hierarchy Reporting	Route-wise reports (RR-001, RR-003) support analysis at airport, city, and country levels using the Country → City → Airport hierarchy.
+SC-006	Business Pain Resolution Confirmed	At least one representative from each primary business user stakeholder group (Revenue Management, Finance, Interline Settlement, Agent Relations) confirms that the delivered reports address the business pains identified in BP-01 through BP-04.
+SC-007	Automated Data Refresh	Data in all five reports is refreshed on the agreed scheduled frequency without manual intervention by the Data Engineering team.
+SC-008	Stakeholder Sign-Off	Formal written acceptance of the delivered platform has been received from the Business Owner (Head of Revenue Management) and the Executive Sponsor (CFO) or their designated representative.

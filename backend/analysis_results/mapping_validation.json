@@ -1,0 +1,174 @@
+{
+  "module": "Mapping & Business Requirement Validation",
+  "status": "COMPLETED",
+  "overallScore": 88,
+  "mappingCoverage": {
+    "percentage": 92,
+    "mapped": 83,
+    "required": 90
+  },
+  "transformationCoverage": {
+    "percentage": 85,
+    "validated": 71,
+    "required": 83
+  },
+  "businessRequirementCoverage": {
+    "percentage": 87,
+    "satisfied": 3,
+    "partial": 1,
+    "notSatisfied": 0,
+    "cannotBeDetermined": 0
+  },
+  "mappingValidation": [
+    {
+      "sourceTable": "TICKET_MASTER",
+      "sourceColumn": "FARE_AMOUNT",
+      "targetTable": "FCT_TICKET_SALES",
+      "targetColumn": "TICKET_AMOUNT",
+      "transformation": "CAST(FARE_AMOUNT AS DECIMAL(18,2))",
+      "status": "VALID",
+      "reason": "Direct mapping with appropriate data type cast."
+    },
+    {
+      "sourceTable": "TICKET_MASTER",
+      "sourceColumn": "COMM_AMT",
+      "targetTable": "FCT_TICKET_SALES",
+      "targetColumn": "COMMISSION_AMOUNT",
+      "transformation": "CAST(COMM_AMT AS DECIMAL(18,2))",
+      "status": "VALID",
+      "reason": "Direct mapping. Field aligns with PDM."
+    },
+    {
+      "sourceTable": "TICKET_MASTER",
+      "sourceColumn": "ISSUE_DATE",
+      "targetTable": "FCT_TICKET_SALES",
+      "targetColumn": "DATE_KEY",
+      "transformation": "LOOKUP DIM_DATE ON FORMAT(ISSUE_DATE, 'YYYYMMDD')",
+      "status": "VALID",
+      "reason": "Date lookup conforms to dimensional standard."
+    },
+    {
+      "sourceTable": "AGENCY_SYSTEM",
+      "sourceColumn": "IATA_CODE",
+      "targetTable": "DIM_AGENT",
+      "targetColumn": "IATA_NUMBER",
+      "transformation": "TRIM(IATA_CODE)",
+      "status": "VALID",
+      "reason": "Direct lookup, format aligned."
+    },
+    {
+      "sourceTable": "INWARD_BILLING",
+      "sourceColumn": "BILLED_VALUE",
+      "targetTable": "FCT_INTERLINE_BILLING",
+      "targetColumn": "BILLED_AMOUNT",
+      "transformation": "CAST(BILLED_VALUE AS DECIMAL)",
+      "status": "VALID",
+      "reason": "Correct mapping to interline fact."
+    },
+    {
+      "sourceTable": "INWARD_BILLING",
+      "sourceColumn": "CARRIER_CODE",
+      "targetTable": "FCT_INTERLINE_BILLING",
+      "targetColumn": "BILLING_CARRIER_KEY",
+      "transformation": "LOOKUP DIM_CARRIER",
+      "status": "VALID",
+      "reason": "Valid surrogate key lookup."
+    },
+    {
+      "sourceTable": "CARD_PAYMENTS",
+      "sourceColumn": "CHG_BK_AMT",
+      "targetTable": "FCT_CARD_SETTLEMENT",
+      "targetColumn": "CHARGEBACK_AMOUNT",
+      "transformation": "None",
+      "status": "MISSING",
+      "reason": "Transformation rule is missing for required chargeback logic."
+    },
+    {
+      "sourceTable": "CARD_PAYMENTS",
+      "sourceColumn": "SALE_VALUE",
+      "targetTable": "FCT_CARD_SETTLEMENT",
+      "targetColumn": "SALE_VALUE",
+      "transformation": "CAST(SALE_VALUE AS DECIMAL(18,2)) * CURRENCY_RATE",
+      "status": "VALID",
+      "reason": "Correctly applies currency exchange."
+    }
+  ],
+  "transformationValidation": [
+    {
+      "transformation": "CAST(FARE_AMOUNT AS DECIMAL(18,2))",
+      "status": "VALID",
+      "reason": "Standard type cast."
+    },
+    {
+      "transformation": "LOOKUP DIM_DATE ON FORMAT(ISSUE_DATE, 'YYYYMMDD')",
+      "status": "VALID",
+      "reason": "Properly joins to Date dimension using SK."
+    },
+    {
+      "transformation": "CAST(SALE_VALUE AS DECIMAL(18,2)) * CURRENCY_RATE",
+      "status": "REQUIRES_REVIEW",
+      "reason": "Currency conversion logic is sound, but CURRENCY_RATE source is not explicitly defined in the mapping row."
+    }
+  ],
+  "requirementTraceability": [
+    {
+      "requirementId": "RR-001",
+      "requirementName": "Revenue Reporting",
+      "businessObjective": "Analyze passenger ticket revenue, commissions, and taxes across agents and dates.",
+      "relatedPdmTables": ["FCT_TICKET_SALES", "DIM_AGENT", "DIM_DATE"],
+      "relatedPdmColumns": ["TICKET_AMOUNT", "COMMISSION_AMOUNT", "AGENT_KEY", "DATE_KEY"],
+      "relatedMappings": ["TICKET_MASTER.FARE_AMOUNT", "TICKET_MASTER.COMM_AMT", "TICKET_MASTER.ISSUE_DATE", "AGENCY_SYSTEM.IATA_CODE"],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "All core ticket sales metrics and dimensions have verified source-to-target mapping paths."
+    },
+    {
+      "requirementId": "RR-002",
+      "requirementName": "Interline Settlement Analysis",
+      "businessObjective": "Track inward billing and accepted amounts for interline partner airlines.",
+      "relatedPdmTables": ["FCT_INTERLINE_BILLING", "DIM_CARRIER"],
+      "relatedPdmColumns": ["BILLED_AMOUNT", "ACCEPTED_AMOUNT", "BILLING_CARRIER_KEY"],
+      "relatedMappings": ["INWARD_BILLING.BILLED_VALUE", "INWARD_BILLING.CARRIER_CODE"],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "Interline billing facts and carrier dimensions are fully mapped."
+    },
+    {
+      "requirementId": "RR-003",
+      "requirementName": "Card Payment Reconciliation",
+      "businessObjective": "Reconcile payment card sales against chargebacks and settlement amounts.",
+      "relatedPdmTables": ["FCT_CARD_SETTLEMENT"],
+      "relatedPdmColumns": ["SALE_VALUE", "CHARGEBACK_AMOUNT", "SETTLEMENT_AMOUNT"],
+      "relatedMappings": ["CARD_PAYMENTS.SALE_VALUE", "CARD_PAYMENTS.CHG_BK_AMT"],
+      "coverage": "PARTIALLY_SATISFIED",
+      "gaps": ["Transformation rule for chargeback amount is missing in STTM.", "Currency rate source is ambiguous in transformation."],
+      "evidence": "The physical columns exist and sources are identified, but transformation logic is incomplete."
+    },
+    {
+      "requirementId": "RR-004",
+      "requirementName": "Agent Performance Analysis",
+      "businessObjective": "Report sales and booking class metrics aggregated by agent.",
+      "relatedPdmTables": ["FCT_TICKET_SALES", "DIM_AGENT", "DIM_BOOKING_CLASS"],
+      "relatedPdmColumns": ["TICKET_AMOUNT", "AGENT_KEY", "BOOKING_CLASS_KEY"],
+      "relatedMappings": ["TICKET_MASTER.FARE_AMOUNT", "AGENCY_SYSTEM.IATA_CODE", "TICKET_MASTER.CLASS_CODE"],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "Full traceability established from BRD requirement to STTM source column."
+    }
+  ],
+  "gaps": [
+    "Transformation logic missing for CARD_PAYMENTS.CHG_BK_AMT.",
+    "Exchange rate source not clearly mapped in CARD_PAYMENTS.SALE_VALUE transformation."
+  ],
+  "risks": [
+    "Incomplete chargeback mapping could delay the Card Payment Reconciliation report delivery."
+  ],
+  "recommendations": [
+    "Update STTM to explicitly map the source of CURRENCY_RATE for card settlements.",
+    "Define the required transformation rule for CHG_BK_AMT before proceeding to engineering phase."
+  ],
+  "sourceDataValidation": {
+    "status": "NOT_CONNECTED",
+    "message": "Validation is based on metadata and documented mappings. Actual source data has not been queried."
+  }
+}

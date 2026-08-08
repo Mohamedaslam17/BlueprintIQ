@@ -1,0 +1,154 @@
+{
+  "module": "Project Readiness Intelligence",
+  "status": "COMPLETED",
+  "projectMetadata": {
+    "projectName": "Star Air",
+    "domain": "Aviation"
+  },
+  "overallReadinessScore": 94,
+  "decision": {
+    "status": "NOT_READY",
+    "label": "Not Ready",
+    "explanation": "BlueprintIQ identified critical blockers or an insufficient score preventing development."
+  },
+  "dimensions": {
+    "businessRequirements": {
+      "score": 87,
+      "status": "WARNING"
+    },
+    "businessAnalysis": {
+      "score": 100,
+      "status": "SATISFIED"
+    },
+    "dataModel": {
+      "score": 98,
+      "status": "SATISFIED"
+    },
+    "mapping": {
+      "score": 92,
+      "status": "SATISFIED"
+    },
+    "transformations": {
+      "score": 85,
+      "status": "WARNING"
+    },
+    "standardsAlignment": {
+      "score": 100,
+      "status": "SATISFIED"
+    }
+  },
+  "strengths": [
+    "Business documentation successfully parsed and analyzed.",
+    "Dimensional modeling aligns well with standards.",
+    "Core mapping logic for facts is well defined."
+  ],
+  "warnings": [
+    "Business requirement RR-003 is PARTIALLY_SATISFIED.",
+    "Transformation requires review: CAST(SALE_VALUE AS DECIMAL(18,2)) * CURRENCY_RATE"
+  ],
+  "criticalBlockers": [
+    "Missing mapping for target FCT_CARD_SETTLEMENT.CHARGEBACK_AMOUNT."
+  ],
+  "recommendations": [
+    "Update STTM to explicitly map the source of CURRENCY_RATE for card settlements.",
+    "Define the required transformation rule for CHG_BK_AMT before proceeding to engineering phase."
+  ],
+  "requirementCoverage": [
+    {
+      "requirementId": "RR-001",
+      "requirementName": "Revenue Reporting",
+      "businessObjective": "Analyze passenger ticket revenue, commissions, and taxes across agents and dates.",
+      "relatedPdmTables": [
+        "FCT_TICKET_SALES",
+        "DIM_AGENT",
+        "DIM_DATE"
+      ],
+      "relatedPdmColumns": [
+        "TICKET_AMOUNT",
+        "COMMISSION_AMOUNT",
+        "AGENT_KEY",
+        "DATE_KEY"
+      ],
+      "relatedMappings": [
+        "TICKET_MASTER.FARE_AMOUNT",
+        "TICKET_MASTER.COMM_AMT",
+        "TICKET_MASTER.ISSUE_DATE",
+        "AGENCY_SYSTEM.IATA_CODE"
+      ],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "All core ticket sales metrics and dimensions have verified source-to-target mapping paths."
+    },
+    {
+      "requirementId": "RR-002",
+      "requirementName": "Interline Settlement Analysis",
+      "businessObjective": "Track inward billing and accepted amounts for interline partner airlines.",
+      "relatedPdmTables": [
+        "FCT_INTERLINE_BILLING",
+        "DIM_CARRIER"
+      ],
+      "relatedPdmColumns": [
+        "BILLED_AMOUNT",
+        "ACCEPTED_AMOUNT",
+        "BILLING_CARRIER_KEY"
+      ],
+      "relatedMappings": [
+        "INWARD_BILLING.BILLED_VALUE",
+        "INWARD_BILLING.CARRIER_CODE"
+      ],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "Interline billing facts and carrier dimensions are fully mapped."
+    },
+    {
+      "requirementId": "RR-003",
+      "requirementName": "Card Payment Reconciliation",
+      "businessObjective": "Reconcile payment card sales against chargebacks and settlement amounts.",
+      "relatedPdmTables": [
+        "FCT_CARD_SETTLEMENT"
+      ],
+      "relatedPdmColumns": [
+        "SALE_VALUE",
+        "CHARGEBACK_AMOUNT",
+        "SETTLEMENT_AMOUNT"
+      ],
+      "relatedMappings": [
+        "CARD_PAYMENTS.SALE_VALUE",
+        "CARD_PAYMENTS.CHG_BK_AMT"
+      ],
+      "coverage": "PARTIALLY_SATISFIED",
+      "gaps": [
+        "Transformation rule for chargeback amount is missing in STTM.",
+        "Currency rate source is ambiguous in transformation."
+      ],
+      "evidence": "The physical columns exist and sources are identified, but transformation logic is incomplete."
+    },
+    {
+      "requirementId": "RR-004",
+      "requirementName": "Agent Performance Analysis",
+      "businessObjective": "Report sales and booking class metrics aggregated by agent.",
+      "relatedPdmTables": [
+        "FCT_TICKET_SALES",
+        "DIM_AGENT",
+        "DIM_BOOKING_CLASS"
+      ],
+      "relatedPdmColumns": [
+        "TICKET_AMOUNT",
+        "AGENT_KEY",
+        "BOOKING_CLASS_KEY"
+      ],
+      "relatedMappings": [
+        "TICKET_MASTER.FARE_AMOUNT",
+        "AGENCY_SYSTEM.IATA_CODE",
+        "TICKET_MASTER.CLASS_CODE"
+      ],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "Full traceability established from BRD requirement to STTM source column."
+    }
+  ],
+  "sourceDataValidation": {
+    "status": "NOT_CONNECTED",
+    "message": "BlueprintIQ has validated project documentation, metadata, modeling decisions, and documented mappings. Actual source data has not been queried or profiled."
+  }
+}

@@ -1,0 +1,332 @@
+{
+  "module": "Data Modeling Review",
+  "status": "COMPLETED",
+  "modelingScore": 92,
+  "summary": "This Data Modeling Review proposes a Dimensional Model for the Star Air Revenue Intelligence and Settlement Analytics Platform. It derives Business Concepts (CDM) from the BRD, aligns them with source realities (LDM) based on the SSA, and generates Physical structures (PDM) using the approved BlueprintIQ Modeling Standards.",
+  
+  "cdm": {
+    "entities": [
+      {
+        "name": "Airline Carrier",
+        "description": "An airline company operating flights or participating in interline agreements.",
+        "businessPurpose": "Identifies the issuing, operating, or billing airline for ticket and settlement activities."
+      },
+      {
+        "name": "Airport & Location",
+        "description": "Geographic locations serving as flight origins or destinations.",
+        "businessPurpose": "Enables route-level revenue performance analysis."
+      },
+      {
+        "name": "Travel Agent",
+        "description": "Travel agencies or airline offices responsible for selling tickets.",
+        "businessPurpose": "Tracks channel performance, booking volumes, and commissions."
+      },
+      {
+        "name": "Ticket & Coupon",
+        "description": "The commercial contract of carriage and its individual flight segments (coupons).",
+        "businessPurpose": "The fundamental unit of revenue generation and passenger travel."
+      },
+      {
+        "name": "Interline Settlement",
+        "description": "Financial claims between partner airlines for operating each other's tickets.",
+        "businessPurpose": "Tracks disputes, accepted amounts, and revenue share."
+      },
+      {
+        "name": "Card Payment",
+        "description": "Credit and debit card transactions used to pay for tickets.",
+        "businessPurpose": "Reconciles local sale currency against USD settlement values."
+      }
+    ],
+    "relationships": [
+      { "from": "Travel Agent", "to": "Ticket & Coupon", "description": "issues" },
+      { "from": "Ticket & Coupon", "to": "Airline Carrier", "description": "is operated by" },
+      { "from": "Ticket & Coupon", "to": "Airport & Location", "description": "travels between" },
+      { "from": "Interline Settlement", "to": "Ticket & Coupon", "description": "claims revenue for" },
+      { "from": "Card Payment", "to": "Ticket & Coupon", "description": "settles payment for" }
+    ],
+    "observations": [
+      "The business concepts clearly revolve around the Ticket Coupon as the central measurable event.",
+      "Geographic and Agency reporting requires clear hierarchies (Country -> City -> Airport/Agent)."
+    ]
+  },
+
+  "ldm": {
+    "dimensions": [
+      {
+        "name": "Carrier",
+        "classification": "DIMENSION",
+        "businessPurpose": "Represents airline/carrier information used for analytical slicing.",
+        "businessKey": "IATA Carrier Code",
+        "logicalGrain": "One row per Carrier",
+        "attributes": ["Airline Name", "Carrier Number", "Country"],
+        "historicalBehavior": "Overwrite (SCD1)",
+        "sourceAlignment": "Carrier Master"
+      },
+      {
+        "name": "Airport",
+        "classification": "DIMENSION",
+        "businessPurpose": "Geographic dimension for origin and destination analytics.",
+        "businessKey": "Airport Code",
+        "logicalGrain": "One row per Airport",
+        "attributes": ["Airport Name", "City Code", "City Name", "Country Code"],
+        "historicalBehavior": "Overwrite (SCD1)",
+        "sourceAlignment": "Airport Master"
+      },
+      {
+        "name": "Agent",
+        "classification": "DIMENSION",
+        "businessPurpose": "Tracks travel agencies for booking and commission analytics.",
+        "businessKey": "Agent Code",
+        "logicalGrain": "One row per Agent",
+        "attributes": ["Agent Name", "Location Type", "Controlling Location"],
+        "historicalBehavior": "Overwrite (SCD1)",
+        "sourceAlignment": "AgentSL"
+      },
+      {
+        "name": "Exchange Rate",
+        "classification": "DIMENSION",
+        "businessPurpose": "Currency conversion rates.",
+        "businessKey": "Currency Pair + Effective Date",
+        "logicalGrain": "One row per Exchange Rate valid period",
+        "attributes": ["Rate Type", "Exchange Rate", "Effective Dates"],
+        "historicalBehavior": "Historical tracking (SCD2)",
+        "sourceAlignment": "ExchangeRate"
+      },
+      {
+        "name": "Booking Class",
+        "classification": "DIMENSION",
+        "businessPurpose": "Fare classification for revenue management.",
+        "businessKey": "RBD Code",
+        "logicalGrain": "One row per RBD Code",
+        "attributes": ["Class of Travel", "Description"],
+        "historicalBehavior": "Overwrite (SCD1)",
+        "sourceAlignment": "BookingClass"
+      },
+      {
+        "name": "Date",
+        "classification": "DIMENSION",
+        "businessPurpose": "Standard calendar dimension.",
+        "businessKey": "YYYY-MM-DD",
+        "logicalGrain": "One row per day",
+        "attributes": ["Year", "Month", "Quarter", "Day of Week"],
+        "historicalBehavior": "Static",
+        "sourceAlignment": "Generated"
+      }
+    ],
+    "facts": [
+      {
+        "name": "Ticket Sales",
+        "classification": "FACT",
+        "businessProcess": "Passenger Ticket Sales & Revenue",
+        "logicalGrain": "One row per coupon-level sales event",
+        "measures": ["Ticket Amount", "Commission Amount", "Tax Amounts", "Discount Amount"],
+        "foreignKeyDimensions": ["Carrier", "Airport (Origin)", "Airport (Destination)", "Agent", "Booking Class", "Date"],
+        "sourceAlignment": "TicketMaster + Sales"
+      },
+      {
+        "name": "Interline Billing",
+        "classification": "FACT",
+        "businessProcess": "Interline claims and dispute management",
+        "logicalGrain": "One row per inward coupon billing event",
+        "measures": ["Billed Amounts", "Accepted Amounts", "Rejected Amounts"],
+        "foreignKeyDimensions": ["Carrier (Billing)", "Carrier (Operating)", "Date"],
+        "sourceAlignment": "Inward"
+      },
+      {
+        "name": "Card Settlement",
+        "classification": "FACT",
+        "businessProcess": "Payment card financial reconciliation",
+        "logicalGrain": "One row per card settlement transaction event",
+        "measures": ["Sale Value", "Billing Value", "Chargeback Amount"],
+        "foreignKeyDimensions": ["Carrier", "Date"],
+        "sourceAlignment": "CCD_Settlement"
+      }
+    ],
+    "relationships": [
+      {
+        "fact": "Ticket Sales",
+        "dimensions": ["Carrier", "Airport", "Agent", "Booking Class", "Date"]
+      },
+      {
+        "fact": "Interline Billing",
+        "dimensions": ["Carrier", "Date"]
+      },
+      {
+        "fact": "Card Settlement",
+        "dimensions": ["Carrier", "Date"]
+      }
+    ],
+    "dimensionalDecisions": [
+      {
+        "entity": "Ticket Sales",
+        "classification": "FACT",
+        "reason": "Represents a measurable business event at a defined transactional grain."
+      },
+      {
+        "entity": "Carrier",
+        "classification": "DIMENSION",
+        "reason": "Provides descriptive business context used to analyze business events."
+      },
+      {
+        "entity": "Interline Billing",
+        "classification": "FACT",
+        "reason": "Captures the measurable financial impact of interline agreements over time."
+      }
+    ]
+  },
+
+  "pdm": {
+    "dimensions": [
+      {
+        "tableName": "dim_carrier",
+        "purpose": "Conformed dimension for airline carriers.",
+        "sourceReference": "Carrier",
+        "scdStrategy": "SCD Type 1",
+        "columns": [
+          { "name": "carrier_sk", "dataType": "INTEGER", "keyType": "Surrogate Key (PK)" },
+          { "name": "carrier_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "airline_name", "dataType": "VARCHAR", "keyType": "Attribute" },
+          { "name": "country_name", "dataType": "VARCHAR", "keyType": "Attribute" }
+        ]
+      },
+      {
+        "tableName": "dim_airport",
+        "purpose": "Conformed dimension for origin/destination airports.",
+        "sourceReference": "Airport",
+        "scdStrategy": "SCD Type 1",
+        "columns": [
+          { "name": "airport_sk", "dataType": "INTEGER", "keyType": "Surrogate Key (PK)" },
+          { "name": "airport_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "airport_name", "dataType": "VARCHAR", "keyType": "Attribute" },
+          { "name": "city_name", "dataType": "VARCHAR", "keyType": "Attribute" },
+          { "name": "country_name", "dataType": "VARCHAR", "keyType": "Attribute" }
+        ]
+      },
+      {
+        "tableName": "dim_agent",
+        "purpose": "Dimension for travel agents and locations.",
+        "sourceReference": "AgentSL",
+        "scdStrategy": "SCD Type 1",
+        "columns": [
+          { "name": "agent_sk", "dataType": "INTEGER", "keyType": "Surrogate Key (PK)" },
+          { "name": "agent_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "agent_name", "dataType": "VARCHAR", "keyType": "Attribute" },
+          { "name": "location_type", "dataType": "VARCHAR", "keyType": "Attribute" },
+          { "name": "ctrl_location_name", "dataType": "VARCHAR", "keyType": "Attribute" }
+        ]
+      },
+      {
+        "tableName": "dim_exchange_rate",
+        "purpose": "Dimension for multi-currency conversion rates.",
+        "sourceReference": "ExchangeRate",
+        "scdStrategy": "SCD Type 2",
+        "columns": [
+          { "name": "exchange_rate_sk", "dataType": "INTEGER", "keyType": "Surrogate Key (PK)" },
+          { "name": "currency_pair_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "exchange_rate_val", "dataType": "DECIMAL(18,6)", "keyType": "Attribute" },
+          { "name": "effective_start_date", "dataType": "DATE", "keyType": "SCD2 Start" },
+          { "name": "effective_end_date", "dataType": "DATE", "keyType": "SCD2 End" },
+          { "name": "is_current", "dataType": "BOOLEAN", "keyType": "SCD2 Current Flag" }
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "tableName": "fct_ticket_sales",
+        "purpose": "Core ticket revenue and coupon status tracking.",
+        "sourceReference": "TicketMaster + Sales",
+        "grain": "One row per coupon",
+        "columns": [
+          { "name": "ticket_coupon_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "carrier_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "agent_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "origin_airport_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "destination_airport_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "sale_date", "dataType": "DATE", "keyType": "Date Key" },
+          { "name": "ticket_amt", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "commission_amt", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "etl_insert_ts", "dataType": "TIMESTAMP", "keyType": "Audit" }
+        ]
+      },
+      {
+        "tableName": "fct_interline_billing",
+        "purpose": "Inward billing disputes and settlement stages.",
+        "sourceReference": "Inward",
+        "grain": "One row per billing event",
+        "columns": [
+          { "name": "billing_event_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "billing_carrier_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "operating_carrier_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "billed_date", "dataType": "DATE", "keyType": "Date Key" },
+          { "name": "billed_coupon_amt", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "accepted_coupon_amt", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "stage_status", "dataType": "VARCHAR", "keyType": "Attribute" },
+          { "name": "etl_insert_ts", "dataType": "TIMESTAMP", "keyType": "Audit" }
+        ]
+      },
+      {
+        "tableName": "fct_card_settlement",
+        "purpose": "Credit/debit card payment tracking.",
+        "sourceReference": "CCD_Settlement",
+        "grain": "One row per card transaction",
+        "columns": [
+          { "name": "settlement_bk", "dataType": "VARCHAR", "keyType": "Business Key" },
+          { "name": "airline_sk", "dataType": "INTEGER", "keyType": "Foreign Key" },
+          { "name": "invoice_date", "dataType": "DATE", "keyType": "Date Key" },
+          { "name": "sale_val", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "billing_val", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "chargeback_amt", "dataType": "DECIMAL(18,2)", "keyType": "Measure" },
+          { "name": "etl_insert_ts", "dataType": "TIMESTAMP", "keyType": "Audit" }
+        ]
+      }
+    ],
+    "observations": [
+      "Follows established naming conventions (dim_, fct_, snake_case, _sk).",
+      "Surrogate keys replace business keys for all fact-to-dimension relationships.",
+      "Audit columns included per standards."
+    ]
+  },
+
+  "modelingDecisions": [
+    {
+      "decision": "Consolidate TicketMaster and Sales into a single fact table.",
+      "reason": "TicketMaster contains header amounts, Sales contains coupon grain. Business needs route-level analysis which only exists at coupon grain.",
+      "sourceEvidence": "SSA Sales table row count: 3,628,968. TicketMaster: 5,042,789.",
+      "standardApplied": "Dimensional Modeling Principles - Grain Definition (Lowest atomic level)."
+    },
+    {
+      "decision": "Implement SCD Type 2 for dim_exchange_rate.",
+      "reason": "BRD dictates multi-currency conversions must use date-accurate exchange rates.",
+      "sourceEvidence": "SSA ExchangeRate table structure already supports Effective_date_from.",
+      "standardApplied": "Data Modeling Guidelines - SCD Implementation."
+    },
+    {
+      "decision": "Flatten hierarchy inside dim_airport.",
+      "reason": "Normalizing Country, City, and Airport creates unnecessary joins (Snowflake schema) impacting performance.",
+      "sourceEvidence": "SSA Airport table consolidates City and Country references.",
+      "standardApplied": "Dimensional Modeling Principles - Star Schema Principles (Avoid Snowflaking)."
+    }
+  ],
+
+  "standardsApplied": [
+    "dimensional_modeling_principles.md (Fact/Dim rules, Grain, SCD)",
+    "data_modeling_guidelines.md (CDM -> LDM -> PDM progression)",
+    "naming_and_conventions.md (snake_case, _sk, dim_*, fct_*)"
+  ],
+
+  "risks": [
+    "R-001: Data Quality checks not yet executed. The LDM assumes SSA primary keys are completely unique.",
+    "R-002: Chargeback Amount in CCD_Settlement is identified as mostly null. The Fact table measure may be sparse.",
+    "R-003: Inward source table contains a known typo 'BILLED_DISCOUNT_AMOUT'. It will be fixed in the PDM mapping."
+  ],
+
+  "recommendations": [
+    "Execute Source Data Validation in Phase 7 to confirm primary/foreign key integrity on actual CSV data.",
+    "Establish surrogate key generation sequences in Snowflake during STTM implementation."
+  ],
+
+  "sourceDataValidation": {
+    "status": "NOT_CONNECTED",
+    "message": "Source data validation will be performed after source CSV data is available in Snowflake. Current models are logical representations based on documented SSA."
+  }
+}
