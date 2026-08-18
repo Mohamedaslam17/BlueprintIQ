@@ -1,13 +1,13 @@
 import json
 import os
 from typing import Optional, Dict, Any
-from services.project_service import projects_db
+from services.project_service import get_project
 
 RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'analysis_results')
 
 def run_project_readiness(project_id: str) -> Optional[Dict[str, Any]]:
     # 1. Verify project exists
-    project = projects_db.get(project_id)
+    project = get_project(project_id)
     if not project:
         return None
 

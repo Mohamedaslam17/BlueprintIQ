@@ -288,12 +288,19 @@ export default function BusinessAnalysis() {
                   <div className="glass-panel" style={{ padding: '2rem', border: '1px solid rgba(255, 170, 0, 0.3)' }}>
                     <h3 style={{ fontSize: '1.2rem', color: 'var(--amber)', marginBottom: '1rem', textTransform: 'uppercase' }}>Completeness Assessment</h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {Object.entries(analysisResult.completeness_assessment).map(([key, val]) => (
-                        <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '4px' }}>
-                          <span style={{ fontSize: '12px', color: 'white', textTransform: 'capitalize' }}>{key.replace(/_/g, ' ')}</span>
-                          <span style={{ fontSize: '12px', fontWeight: 'bold', color: val === 'Present' ? 'var(--emerald)' : 'var(--amber)' }}>{val}</span>
-                        </div>
-                      ))}
+                      {Object.entries(analysisResult.completeness_assessment).map(([key, val]) => {
+                        let statusColor = 'var(--emerald)';
+                        let displayVal = val;
+                        if (val === 'PARTIALLY_COMPLETED') { statusColor = 'var(--amber)'; displayVal = 'PARTIAL'; }
+                        if (val === 'MISSING' || val === 'CONFLICTING') { statusColor = '#ff5555'; }
+                        if (val === 'AMBIGUOUS') { statusColor = '#ffaa00'; }
+                        return (
+                          <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '4px' }}>
+                            <span style={{ fontSize: '12px', color: 'white', textTransform: 'capitalize' }}>{key.replace(/_/g, ' ')}</span>
+                            <span style={{ fontSize: '12px', fontWeight: 'bold', color: statusColor }}>{displayVal.replace(/_/g, ' ')}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -309,7 +316,7 @@ export default function BusinessAnalysis() {
                   </div>
 
                   <div className="glass-panel" style={{ padding: '2rem', border: '1px solid rgba(255, 50, 50, 0.3)', background: 'rgba(255, 50, 50, 0.02)' }}>
-                    <h3 style={{ fontSize: '1.2rem', color: '#ff5555', marginBottom: '1rem', textTransform: 'uppercase' }}>Identified Risks / Gaps</h3>
+                    <h3 style={{ fontSize: '1.2rem', color: '#ff5555', marginBottom: '1rem', textTransform: 'uppercase' }}>BRD Gaps & Observations</h3>
                     <ul style={{ color: '#ffaaaa', lineHeight: '1.5', paddingLeft: '1.5rem', fontSize: '13px' }}>
                       {analysisResult.risks.map((risk, i) => <li key={i} style={{ marginBottom: '8px' }}>{risk}</li>)}
                     </ul>
@@ -367,11 +374,11 @@ export default function BusinessAnalysis() {
               <h2>Completeness Assessment</h2>
               <ul>
                 {Object.entries(analysisResult.completeness_assessment).map(([key, val]) => (
-                  <li key={key}><strong>{key.replace(/_/g, ' ')}:</strong> {val}</li>
+                  <li key={key}><strong>{key.replace(/_/g, ' ')}:</strong> {val === 'PARTIALLY_COMPLETED' ? 'PARTIAL' : val.replace(/_/g, ' ')}</li>
                 ))}
               </ul>
               
-              <h2>Identified Risks / Gaps</h2>
+              <h2>BRD Gaps & Observations</h2>
               <ul>
                 {analysisResult.risks.map((risk, i) => <li key={i}>{risk}</li>)}
               </ul>

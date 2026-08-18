@@ -80,8 +80,8 @@
       "targetTable": "FCT_CARD_SETTLEMENT",
       "targetColumn": "CHARGEBACK_AMOUNT",
       "transformation": "None",
-      "status": "MISSING",
-      "reason": "Transformation rule is missing for required chargeback logic."
+      "status": "PARTIAL",
+      "reason": "Mapping exists, but required currency conversion transformation is incomplete."
     },
     {
       "sourceTable": "CARD_PAYMENTS",
@@ -89,8 +89,8 @@
       "targetTable": "FCT_CARD_SETTLEMENT",
       "targetColumn": "SALE_VALUE",
       "transformation": "CAST(SALE_VALUE AS DECIMAL(18,2)) * CURRENCY_RATE",
-      "status": "VALID",
-      "reason": "Correctly applies currency exchange."
+      "status": "AMBIGUOUS",
+      "reason": "Transformation references CURRENCY_RATE, but its source mapping is undefined."
     }
   ],
   "transformationValidation": [
@@ -115,9 +115,23 @@
       "requirementId": "RR-001",
       "requirementName": "Revenue Reporting",
       "businessObjective": "Analyze passenger ticket revenue, commissions, and taxes across agents and dates.",
-      "relatedPdmTables": ["FCT_TICKET_SALES", "DIM_AGENT", "DIM_DATE"],
-      "relatedPdmColumns": ["TICKET_AMOUNT", "COMMISSION_AMOUNT", "AGENT_KEY", "DATE_KEY"],
-      "relatedMappings": ["TICKET_MASTER.FARE_AMOUNT", "TICKET_MASTER.COMM_AMT", "TICKET_MASTER.ISSUE_DATE", "AGENCY_SYSTEM.IATA_CODE"],
+      "relatedPdmTables": [
+        "FCT_TICKET_SALES",
+        "DIM_AGENT",
+        "DIM_DATE"
+      ],
+      "relatedPdmColumns": [
+        "TICKET_AMOUNT",
+        "COMMISSION_AMOUNT",
+        "AGENT_KEY",
+        "DATE_KEY"
+      ],
+      "relatedMappings": [
+        "TICKET_MASTER.FARE_AMOUNT",
+        "TICKET_MASTER.COMM_AMT",
+        "TICKET_MASTER.ISSUE_DATE",
+        "AGENCY_SYSTEM.IATA_CODE"
+      ],
       "coverage": "SATISFIED",
       "gaps": [],
       "evidence": "All core ticket sales metrics and dimensions have verified source-to-target mapping paths."
@@ -126,9 +140,19 @@
       "requirementId": "RR-002",
       "requirementName": "Interline Settlement Analysis",
       "businessObjective": "Track inward billing and accepted amounts for interline partner airlines.",
-      "relatedPdmTables": ["FCT_INTERLINE_BILLING", "DIM_CARRIER"],
-      "relatedPdmColumns": ["BILLED_AMOUNT", "ACCEPTED_AMOUNT", "BILLING_CARRIER_KEY"],
-      "relatedMappings": ["INWARD_BILLING.BILLED_VALUE", "INWARD_BILLING.CARRIER_CODE"],
+      "relatedPdmTables": [
+        "FCT_INTERLINE_BILLING",
+        "DIM_CARRIER"
+      ],
+      "relatedPdmColumns": [
+        "BILLED_AMOUNT",
+        "ACCEPTED_AMOUNT",
+        "BILLING_CARRIER_KEY"
+      ],
+      "relatedMappings": [
+        "INWARD_BILLING.BILLED_VALUE",
+        "INWARD_BILLING.CARRIER_CODE"
+      ],
       "coverage": "SATISFIED",
       "gaps": [],
       "evidence": "Interline billing facts and carrier dimensions are fully mapped."
@@ -137,35 +161,59 @@
       "requirementId": "RR-003",
       "requirementName": "Card Payment Reconciliation",
       "businessObjective": "Reconcile payment card sales against chargebacks and settlement amounts.",
-      "relatedPdmTables": ["FCT_CARD_SETTLEMENT"],
-      "relatedPdmColumns": ["SALE_VALUE", "CHARGEBACK_AMOUNT", "SETTLEMENT_AMOUNT"],
-      "relatedMappings": ["CARD_PAYMENTS.SALE_VALUE", "CARD_PAYMENTS.CHG_BK_AMT"],
+      "relatedPdmTables": [
+        "FCT_CARD_SETTLEMENT"
+      ],
+      "relatedPdmColumns": [
+        "SALE_VALUE",
+        "CHARGEBACK_AMOUNT",
+        "SETTLEMENT_AMOUNT"
+      ],
+      "relatedMappings": [
+        "CARD_PAYMENTS.SALE_VALUE",
+        "CARD_PAYMENTS.CHG_BK_AMT"
+      ],
       "coverage": "PARTIALLY_SATISFIED",
-      "gaps": ["Transformation rule for chargeback amount is missing in STTM.", "Currency rate source is ambiguous in transformation."],
+      "gaps": [
+        "Transformation rule for chargeback amount is missing in STTM.",
+        "Currency rate source is ambiguous in transformation."
+      ],
       "evidence": "The physical columns exist and sources are identified, but transformation logic is incomplete."
     },
     {
       "requirementId": "RR-004",
       "requirementName": "Agent Performance Analysis",
       "businessObjective": "Report sales and booking class metrics aggregated by agent.",
-      "relatedPdmTables": ["FCT_TICKET_SALES", "DIM_AGENT", "DIM_BOOKING_CLASS"],
-      "relatedPdmColumns": ["TICKET_AMOUNT", "AGENT_KEY", "BOOKING_CLASS_KEY"],
-      "relatedMappings": ["TICKET_MASTER.FARE_AMOUNT", "AGENCY_SYSTEM.IATA_CODE", "TICKET_MASTER.CLASS_CODE"],
+      "relatedPdmTables": [
+        "FCT_TICKET_SALES",
+        "DIM_AGENT",
+        "DIM_BOOKING_CLASS"
+      ],
+      "relatedPdmColumns": [
+        "TICKET_AMOUNT",
+        "AGENT_KEY",
+        "BOOKING_CLASS_KEY"
+      ],
+      "relatedMappings": [
+        "TICKET_MASTER.FARE_AMOUNT",
+        "AGENCY_SYSTEM.IATA_CODE",
+        "TICKET_MASTER.CLASS_CODE"
+      ],
       "coverage": "SATISFIED",
       "gaps": [],
       "evidence": "Full traceability established from BRD requirement to STTM source column."
     }
   ],
   "gaps": [
-    "Transformation logic missing for CARD_PAYMENTS.CHG_BK_AMT.",
-    "Exchange rate source not clearly mapped in CARD_PAYMENTS.SALE_VALUE transformation."
+    "MAPPING GAP: The STTM maps CARD_PAYMENTS.CHG_BK_AMT to FCT_CARD_SETTLEMENT.CHARGEBACK_AMOUNT but omits the currency conversion transformation applied to other settlement measures.",
+    "AMBIGUOUS MAPPING: The transformation for SALE_VALUE references a CURRENCY_RATE multiplier, but the source of this exchange rate is not explicitly defined in the STTM."
   ],
   "risks": [
-    "Incomplete chargeback mapping could delay the Card Payment Reconciliation report delivery."
+    "MAPPING RISK: Failure to explicitly map the source of CURRENCY_RATE creates an unresolved dependency for the Card Payment Reconciliation fact table."
   ],
   "recommendations": [
-    "Update STTM to explicitly map the source of CURRENCY_RATE for card settlements.",
-    "Define the required transformation rule for CHG_BK_AMT before proceeding to engineering phase."
+    "Update the STTM to define the exact source table and column for the CURRENCY_RATE used in the SALE_VALUE transformation.",
+    "Define the required currency transformation logic for the CHG_BK_AMT mapping to ensure consistency with the fact table grain."
   ],
   "sourceDataValidation": {
     "status": "NOT_CONNECTED",

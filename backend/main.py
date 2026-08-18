@@ -5,6 +5,11 @@ from routes import project_routes
 app = FastAPI(title="BlueprintIQ API")
 
 import os
+from database import engine, Base
+from models import db_models
+
+# Create tables on startup
+Base.metadata.create_all(bind=engine)
 
 # Configure CORS for local development
 origins = [

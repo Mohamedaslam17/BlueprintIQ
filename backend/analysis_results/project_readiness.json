@@ -5,11 +5,11 @@
     "projectName": "Star Air",
     "domain": "Aviation"
   },
-  "overallReadinessScore": 94,
+  "overallReadinessScore": 92,
   "decision": {
-    "status": "NOT_READY",
-    "label": "Not Ready",
-    "explanation": "BlueprintIQ identified critical blockers or an insufficient score preventing development."
+    "status": "CONDITIONALLY_READY",
+    "label": "Conditionally Ready",
+    "explanation": "BlueprintIQ found no critical blockers, but actionable warnings or gaps remain that should be addressed."
   },
   "dimensions": {
     "businessRequirements": {
@@ -17,7 +17,7 @@
       "status": "WARNING"
     },
     "businessAnalysis": {
-      "score": 100,
+      "score": 91,
       "status": "SATISFIED"
     },
     "dataModel": {
@@ -46,12 +46,10 @@
     "Business requirement RR-003 is PARTIALLY_SATISFIED.",
     "Transformation requires review: CAST(SALE_VALUE AS DECIMAL(18,2)) * CURRENCY_RATE"
   ],
-  "criticalBlockers": [
-    "Missing mapping for target FCT_CARD_SETTLEMENT.CHARGEBACK_AMOUNT."
-  ],
+  "criticalBlockers": [],
   "recommendations": [
-    "Update STTM to explicitly map the source of CURRENCY_RATE for card settlements.",
-    "Define the required transformation rule for CHG_BK_AMT before proceeding to engineering phase."
+    "Update the STTM to define the exact source table and column for the CURRENCY_RATE used in the SALE_VALUE transformation.",
+    "Define the required currency transformation logic for the CHG_BK_AMT mapping to ensure consistency with the fact table grain."
   ],
   "requirementCoverage": [
     {

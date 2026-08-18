@@ -442,16 +442,24 @@ const DataModelingReview = () => {
                 <h3 style={{ fontSize: '1.5rem', color: 'white', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px' }}>Dimensional Relationships</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
                   {analysis.ldm.relationships.map((rel, i) => (
-                    <div key={i} className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                      <div style={{ padding: '12px 24px', background: 'rgba(96, 165, 250, 0.1)', border: '1px solid #60a5fa', borderRadius: '6px', color: 'white', fontWeight: 'bold', fontSize: '1.2rem', marginBottom: '2rem', boxShadow: '0 0 15px rgba(96, 165, 250, 0.15)', zIndex: 2 }}>
+                    <div key={i} className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.05)', overflowX: 'auto' }}>
+                      <div style={{ padding: '12px 24px', background: 'rgba(96, 165, 250, 0.1)', border: '1px solid #60a5fa', borderRadius: '6px', color: 'white', fontWeight: 'bold', fontSize: '1.2rem', boxShadow: '0 0 15px rgba(96, 165, 250, 0.15)', zIndex: 2 }}>
                         {rel.fact}
                       </div>
                       
-                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '1.5rem', position: 'relative' }}>
+                      <div style={{ width: '2px', height: '30px', background: 'var(--cyan-primary)' }}></div>
+                      
+                      <div style={{ display: 'flex', justifyContent: 'center' }}>
                         {rel.dimensions.map((dim, idx) => (
-                          <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                          <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', padding: '0 1rem' }}>
+                            {idx !== 0 && (
+                              <div style={{ position: 'absolute', top: 0, left: 0, width: '50%', height: '2px', background: 'var(--cyan-primary)' }}></div>
+                            )}
+                            {idx !== rel.dimensions.length - 1 && (
+                              <div style={{ position: 'absolute', top: 0, right: 0, width: '50%', height: '2px', background: 'var(--cyan-primary)' }}></div>
+                            )}
                             <div style={{ width: '2px', height: '20px', background: 'var(--cyan-primary)', marginBottom: '8px' }}></div>
-                            <span style={{ padding: '8px 16px', background: 'rgba(0, 240, 255, 0.05)', border: '1px solid var(--cyan-primary)', borderRadius: '4px', color: 'white', fontSize: '13px' }}>
+                            <span style={{ padding: '8px 16px', background: 'rgba(0, 240, 255, 0.05)', border: '1px solid var(--cyan-primary)', borderRadius: '4px', color: 'white', fontSize: '13px', zIndex: 2, whiteSpace: 'nowrap' }}>
                               {dim}
                             </span>
                           </div>
@@ -466,17 +474,39 @@ const DataModelingReview = () => {
               <div style={{ marginTop: '4rem' }}>
                 <h3 style={{ fontSize: '1.5rem', color: 'white', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px' }}>Modeling Decisions</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.5rem' }}>
-                  {analysis.ldm.dimensionalDecisions.map((dec, i) => (
-                    <div key={i} className="glass-panel" style={{ padding: '1.5rem', border: '1px solid rgba(255,255,255,0.1)', borderLeft: `4px solid ${dec.classification === 'FACT' ? '#60a5fa' : 'var(--cyan-primary)'}` }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                        <h4 style={{ color: 'white', fontSize: '1.1rem' }}>{dec.entity}</h4>
-                        <span style={{ fontSize: '11px', background: 'rgba(255,255,255,0.1)', padding: '4px 8px', borderRadius: '4px', color: dec.classification === 'FACT' ? '#60a5fa' : 'var(--cyan-primary)' }}>
-                          {dec.classification}
-                        </span>
+                  {(() => {
+                    const allDecisions = [];
+                    analysis.ldm.facts.forEach(fact => {
+                      const dec = analysis.ldm.dimensionalDecisions.find(d => d.entity === fact.name);
+                      allDecisions.push({
+                        entity: fact.name,
+                        classification: 'FACT',
+                        reason: dec ? dec.reason : fact.businessProcess
+                      });
+                    });
+                    analysis.ldm.dimensions.forEach(dim => {
+                      const dec = analysis.ldm.dimensionalDecisions.find(d => d.entity === dim.name);
+                      const isConnected = analysis.ldm.relationships.some(r => r.dimensions.includes(dim.name));
+                      allDecisions.push({
+                        entity: dim.name,
+                        classification: 'DIMENSION',
+                        reason: dec ? dec.reason : dim.businessPurpose,
+                        isStandalone: !isConnected
+                      });
+                    });
+                    
+                    return allDecisions.map((dec, i) => (
+                      <div key={i} className="glass-panel" style={{ padding: '1.5rem', border: '1px solid rgba(255,255,255,0.1)', borderLeft: `4px solid ${dec.classification === 'FACT' ? '#60a5fa' : 'var(--cyan-primary)'}`, display: 'flex', flexDirection: 'column' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                          <h4 style={{ color: 'white', fontSize: '1.1rem', margin: 0 }}>{dec.entity}</h4>
+                          <span style={{ fontSize: '11px', background: 'rgba(255,255,255,0.1)', padding: '4px 8px', borderRadius: '4px', color: dec.classification === 'FACT' ? '#60a5fa' : 'var(--cyan-primary)', fontWeight: 'bold' }}>
+                            {dec.classification}
+                          </span>
+                        </div>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: '1.5', margin: 0, flexGrow: 1 }}>{dec.reason}</p>
                       </div>
-                      <p style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: '1.5' }}>{dec.reason}</p>
-                    </div>
-                  ))}
+                    ));
+                  })()}
                 </div>
               </div>
             </div>
