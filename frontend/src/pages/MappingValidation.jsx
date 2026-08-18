@@ -73,20 +73,8 @@ export default function MappingValidation() {
       const result = await analyzeSTTM(id);
       setAnalysis(result.analysis);
       
-      setProject(prev => ({
-        ...prev,
-        documents: {
-          ...prev.documents,
-          sttm: { ...prev.documents.sttm, status: 'COMPLETED' }
-        },
-        stages: prev.stages.map(s => {
-          if (s.id === 'sttm') return { ...s, status: 'COMPLETED' };
-          if (s.id === 'readiness') return { ...s, status: 'CURRENT' };
-          return s;
-        }),
-        progress: 75,
-        currentStage: 'READINESS'
-      }));
+      const updatedProject = await fetchProject(id);
+        setProject(updatedProject);
     } catch (err) {
       setError(err.message || 'Failed to perform Mapping Validation.');
     } finally {

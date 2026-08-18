@@ -1,7 +1,7 @@
 import json
 import os
 from typing import Optional, Dict, Any
-from services.project_service import get_project
+from services.project_service import get_project, update_project
 
 RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'analysis_results')
 
@@ -139,4 +139,5 @@ def run_project_readiness(project_id: str) -> Optional[Dict[str, Any]]:
     project.progress = 100
     project.currentStage = "COMPLETED"
     
+    update_project(project_id, project.dict())
     return readiness_result

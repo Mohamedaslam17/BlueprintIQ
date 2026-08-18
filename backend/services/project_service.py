@@ -81,6 +81,13 @@ def update_project(project_id: str, project_data: dict) -> Optional[Project]:
             db_proj.progress = project_data["progress"]
         if "stages" in project_data:
             db_proj.stages = [s if isinstance(s, dict) else s.dict() for s in project_data["stages"]]
+        if "currentStage" in project_data:
+            db_proj.current_stage = project_data["currentStage"]
+        if "status" in project_data:
+            db_proj.status = project_data["status"]
+        if "documents" in project_data:
+            docs = project_data["documents"]
+            db_proj.documents = docs if isinstance(docs, dict) else docs.dict()
             
         db_proj.updated_at = datetime.utcnow().isoformat() + "Z"
         db.commit()

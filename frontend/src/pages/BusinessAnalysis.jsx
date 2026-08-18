@@ -62,13 +62,8 @@ export default function BusinessAnalysis() {
       setAnalysisResult(result);
       
       // Update local project state so UI reflects it's completed if user goes back
-      setProject(prev => ({
-        ...prev,
-        documents: {
-          ...prev.documents,
-          brd: { ...prev.documents.brd, status: 'COMPLETED' }
-        }
-      }));
+      const updatedProject = await fetchProject(id);
+        setProject(updatedProject);
     } catch (err) {
       setError(err.message || 'Failed to perform Business Analysis.');
     } finally {

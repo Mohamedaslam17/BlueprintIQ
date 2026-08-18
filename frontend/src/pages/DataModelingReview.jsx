@@ -70,14 +70,8 @@ const DataModelingReview = () => {
       const result = await analyzeSSA(id);
       setAnalysis(result.analysis);
       
-      setProject(prev => ({
-        ...prev,
-        documents: {
-          ...prev.documents,
-          ssa: { ...prev.documents.ssa, status: 'COMPLETED' }
-        },
-        stages: prev.stages.map(s => s.id === 'ssa' ? { ...s, status: 'COMPLETED' } : s)
-      }));
+      const updatedProject = await fetchProject(id);
+        setProject(updatedProject);
     } catch (err) {
       setError(err.message || 'Failed to perform Data Model Review.');
     } finally {

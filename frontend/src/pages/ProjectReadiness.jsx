@@ -70,15 +70,8 @@ export default function ProjectReadiness() {
       const result = await analyzeProjectReadiness(id);
       setAnalysis(result.analysis);
       
-      setProject(prev => ({
-        ...prev,
-        stages: prev.stages.map(s => {
-          if (s.id === 'readiness') return { ...s, status: 'COMPLETED' };
-          return s;
-        }),
-        progress: 100,
-        currentStage: 'COMPLETED'
-      }));
+      const updatedProject = await fetchProject(id);
+        setProject(updatedProject);
     } catch (err) {
       setError(err.message || 'Failed to perform Project Readiness Analysis.');
     } finally {
