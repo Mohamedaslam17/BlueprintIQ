@@ -113,63 +113,86 @@
   "requirementTraceability": [
     {
       "requirementId": "RR-001",
-      "requirementName": "Revenue Reporting",
-      "businessObjective": "Analyze passenger ticket revenue, commissions, and taxes across agents and dates.",
+      "requirementName": "Route-wise Monthly Revenue Report",
+      "businessObjective": "Analyze monthly revenue grouped by routes.",
       "relatedPdmTables": [
         "FCT_TICKET_SALES",
-        "DIM_AGENT",
+        "DIM_ROUTE",
         "DIM_DATE"
       ],
       "relatedPdmColumns": [
         "TICKET_AMOUNT",
-        "COMMISSION_AMOUNT",
-        "AGENT_KEY",
+        "ROUTE_KEY",
         "DATE_KEY"
       ],
       "relatedMappings": [
         "TICKET_MASTER.FARE_AMOUNT",
-        "TICKET_MASTER.COMM_AMT",
-        "TICKET_MASTER.ISSUE_DATE",
-        "AGENCY_SYSTEM.IATA_CODE"
+        "ROUTE_SYSTEM.ROUTE_CODE",
+        "TICKET_MASTER.ISSUE_DATE"
       ],
       "coverage": "SATISFIED",
       "gaps": [],
-      "evidence": "All core ticket sales metrics and dimensions have verified source-to-target mapping paths."
+      "evidence": "All core ticket sales metrics and route dimensions have verified source-to-target mapping paths."
     },
     {
       "requirementId": "RR-002",
-      "requirementName": "Interline Settlement Analysis",
-      "businessObjective": "Track inward billing and accepted amounts for interline partner airlines.",
+      "requirementName": "Cabin Class Revenue Report",
+      "businessObjective": "Analyze passenger revenue split across different cabin and booking classes.",
+      "relatedPdmTables": [
+        "FCT_TICKET_SALES",
+        "DIM_BOOKING_CLASS"
+      ],
+      "relatedPdmColumns": [
+        "TICKET_AMOUNT",
+        "BOOKING_CLASS_KEY"
+      ],
+      "relatedMappings": [
+        "TICKET_MASTER.FARE_AMOUNT",
+        "TICKET_MASTER.CLASS_CODE"
+      ],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "Booking class keys and revenue metrics are fully mapped."
+    },
+    {
+      "requirementId": "RR-003",
+      "requirementName": "Busiest Routes Report",
+      "businessObjective": "Report passenger volumes and ticket sales across busiest routes.",
+      "relatedPdmTables": [
+        "FCT_TICKET_SALES",
+        "DIM_ROUTE"
+      ],
+      "relatedPdmColumns": [
+        "TICKET_AMOUNT",
+        "ROUTE_KEY"
+      ],
+      "relatedMappings": [
+        "TICKET_MASTER.FARE_AMOUNT",
+        "ROUTE_SYSTEM.ROUTE_CODE"
+      ],
+      "coverage": "SATISFIED",
+      "gaps": [],
+      "evidence": "Ticket sales mapped correctly to route dimensional keys."
+    },
+    {
+      "requirementId": "RR-004",
+      "requirementName": "Partner Airline Revenue Share and Payment Status Report",
+      "businessObjective": "Reconcile interline billing, accepted amounts, and card payment chargebacks across partners.",
       "relatedPdmTables": [
         "FCT_INTERLINE_BILLING",
+        "FCT_CARD_SETTLEMENT",
         "DIM_CARRIER"
       ],
       "relatedPdmColumns": [
         "BILLED_AMOUNT",
         "ACCEPTED_AMOUNT",
+        "SALE_VALUE",
+        "CHARGEBACK_AMOUNT",
         "BILLING_CARRIER_KEY"
       ],
       "relatedMappings": [
         "INWARD_BILLING.BILLED_VALUE",
-        "INWARD_BILLING.CARRIER_CODE"
-      ],
-      "coverage": "SATISFIED",
-      "gaps": [],
-      "evidence": "Interline billing facts and carrier dimensions are fully mapped."
-    },
-    {
-      "requirementId": "RR-003",
-      "requirementName": "Card Payment Reconciliation",
-      "businessObjective": "Reconcile payment card sales against chargebacks and settlement amounts.",
-      "relatedPdmTables": [
-        "FCT_CARD_SETTLEMENT"
-      ],
-      "relatedPdmColumns": [
-        "SALE_VALUE",
-        "CHARGEBACK_AMOUNT",
-        "SETTLEMENT_AMOUNT"
-      ],
-      "relatedMappings": [
+        "INWARD_BILLING.CARRIER_CODE",
         "CARD_PAYMENTS.SALE_VALUE",
         "CARD_PAYMENTS.CHG_BK_AMT"
       ],
@@ -181,27 +204,25 @@
       "evidence": "The physical columns exist and sources are identified, but transformation logic is incomplete."
     },
     {
-      "requirementId": "RR-004",
-      "requirementName": "Agent Performance Analysis",
-      "businessObjective": "Report sales and booking class metrics aggregated by agent.",
+      "requirementId": "RR-005",
+      "requirementName": "Travel Agency Commission, Refunds and Cancellations Analysis Report",
+      "businessObjective": "Report on agency commissions, performance, and refunds.",
       "relatedPdmTables": [
         "FCT_TICKET_SALES",
-        "DIM_AGENT",
-        "DIM_BOOKING_CLASS"
+        "DIM_AGENT"
       ],
       "relatedPdmColumns": [
+        "COMMISSION_AMOUNT",
         "TICKET_AMOUNT",
-        "AGENT_KEY",
-        "BOOKING_CLASS_KEY"
+        "AGENT_KEY"
       ],
       "relatedMappings": [
-        "TICKET_MASTER.FARE_AMOUNT",
-        "AGENCY_SYSTEM.IATA_CODE",
-        "TICKET_MASTER.CLASS_CODE"
+        "TICKET_MASTER.COMM_AMT",
+        "AGENCY_SYSTEM.IATA_CODE"
       ],
       "coverage": "SATISFIED",
       "gaps": [],
-      "evidence": "Full traceability established from BRD requirement to STTM source column."
+      "evidence": "Full traceability established from BRD requirement to STTM source column for agency commission."
     }
   ],
   "gaps": [

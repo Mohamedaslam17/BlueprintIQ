@@ -36,11 +36,9 @@ export default function MappingValidation() {
         
         // If STTM is already COMPLETED, try to fetch existing validation
         if (proj.documents?.sttm?.status === 'COMPLETED') {
-           const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/projects/${id}/mapping-validation`, { method: 'POST' });
-           if(response.ok) {
-             const data = await response.json();
-             setAnalysis(data.analysis);
-           }
+           const data = await analyzeSTTM(id);
+           if(data.analysis) setAnalysis(data.analysis);
+           else setAnalysis(data);
         }
       } catch (err) {
         setError(err.message || 'Failed to load project');

@@ -29,6 +29,12 @@ export default function BusinessAnalysis() {
         setLoading(true);
         const data = await fetchProject(id);
         setProject(data);
+        
+        // Auto-recover result if phase is already completed
+        if (data?.documents?.brd?.status === 'COMPLETED') {
+           const result = await analyzeBRD(id);
+           setAnalysisResult(result);
+        }
       } catch (err) {
         setError('Failed to load project details.');
       } finally {

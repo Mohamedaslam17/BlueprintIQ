@@ -33,11 +33,9 @@ export default function ProjectReadiness() {
         
         // If READINESS is already COMPLETED, try to fetch existing result
         if (proj.stages.find(s => s.id === 'readiness')?.status === 'COMPLETED') {
-           const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/projects/${id}/project-readiness`, { method: 'POST' });
-           if(response.ok) {
-             const data = await response.json();
-             setAnalysis(data.analysis);
-           }
+           const data = await analyzeProjectReadiness(id);
+           if(data.analysis) setAnalysis(data.analysis);
+           else setAnalysis(data);
         }
       } catch (err) {
         setError(err.message || 'Failed to load project');
