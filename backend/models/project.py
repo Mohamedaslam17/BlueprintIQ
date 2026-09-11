@@ -4,9 +4,10 @@ from datetime import datetime
 
 class StageBase(BaseModel):
     id: str
-    label: str
-    subtitle: str
-    status: str
+    label: str = ""
+    subtitle: str = ""
+    status: str = "LOCKED"
+    name: Optional[str] = None
 
 class DocumentState(BaseModel):
     status: str = "NOT_UPLOADED"
@@ -14,6 +15,8 @@ class DocumentState(BaseModel):
     filePath: Optional[str] = None
     fileSize: Optional[int] = None
     uploadedAt: Optional[str] = None
+    storageReference: Optional[str] = None
+    versionId: Optional[str] = None
 
 class DocumentsBase(BaseModel):
     brd: DocumentState = DocumentState()
@@ -27,6 +30,16 @@ class ProjectBase(BaseModel):
 
 class ProjectCreate(ProjectBase):
     pass
+
+class ProjectUpdate(BaseModel):
+    projectName: Optional[str] = None
+    domain: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    currentStage: Optional[str] = None
+    progress: Optional[int] = None
+    stages: Optional[List[StageBase]] = None
+    documents: Optional[DocumentsBase] = None
 
 class Project(ProjectBase):
     projectId: str

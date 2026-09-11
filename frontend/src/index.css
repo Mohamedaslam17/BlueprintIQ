@@ -2,7 +2,7 @@
 
 :root {
   /* Core Colors */
-  --bg-deep: #050b14;
+  --bg-deep: #000000;
   --bg-panel: rgba(10, 20, 35, 0.7);
   --bg-card: rgba(15, 30, 50, 0.6);
   
@@ -35,18 +35,17 @@
 
 body {
   font-family: 'Inter', sans-serif;
-  background-color: var(--bg-deep);
+  background-color: #000000;
   color: var(--text-primary);
   overflow-x: hidden;
   min-height: 100vh;
-  /* Subtle radial gradient background */
-  background-image: radial-gradient(circle at 50% 50%, #0a1222 0%, var(--bg-deep) 100%);
 }
 
 #root {
   display: flex;
   height: 100vh;
   width: 100vw;
+  background-color: #000000;
 }
 
 /* Typography Helpers */
@@ -61,20 +60,40 @@ h1, h2, h3, h4, h5, h6 {
   -webkit-text-fill-color: transparent;
 }
 
-/* Custom Scrollbar */
+/* ==========================================================================
+   BLUEPRINTIQ FUTURISTIC CUSTOM SCROLLBAR (10-12px Wide Cyan/Teal Glow)
+   ========================================================================== */
+html, body, #root, * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 240, 255, 0.55) #000000;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 11px;
+  height: 11px;
 }
+
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #000000;
+  border-left: 1px solid rgba(0, 240, 255, 0.08);
 }
+
 ::-webkit-scrollbar-thumb {
-  background: rgba(139, 155, 180, 0.3);
-  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.55) 0%, rgba(0, 168, 255, 0.4) 100%);
+  border: 2px solid #000000;
+  border-radius: 8px;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.35), inset 0 0 6px rgba(0, 240, 255, 0.2);
+  transition: all 0.25s ease;
 }
+
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 155, 180, 0.5);
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.85) 0%, rgba(0, 180, 255, 0.7) 100%);
+  border: 1.5px solid #000000;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.3);
+}
+
+::-webkit-scrollbar-corner {
+  background: #000000;
 }
 
 /* Utility classes */
@@ -87,6 +106,19 @@ h1, h2, h3, h4, h5, h6 {
 
 .glow-cyan {
   box-shadow: 0 0 20px var(--cyan-glow);
+}
+
+/* Global Autofill Reset for Dark Cyber Theme */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #061226 inset !important;
+  -webkit-text-fill-color: #00f0ff !important;
+  caret-color: #00f0ff !important;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 .print-only {

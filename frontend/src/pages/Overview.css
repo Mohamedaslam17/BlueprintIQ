@@ -1,0 +1,307 @@
+/* ==========================================================================
+   BLUEPRINTIQ OVERVIEW PAGE STYLES
+   ========================================================================== */
+
+.overview-page-wrapper {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: #000000;
+  color: var(--text-primary);
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 240, 255, 0.55) #000000;
+}
+
+.overview-page-wrapper::-webkit-scrollbar {
+  width: 11px;
+}
+
+.overview-page-wrapper::-webkit-scrollbar-track {
+  background: #000000;
+  border-left: 1px solid rgba(0, 240, 255, 0.08);
+}
+
+.overview-page-wrapper::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.55) 0%, rgba(0, 168, 255, 0.4) 100%);
+  border: 2px solid #000000;
+  border-radius: 8px;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.35), inset 0 0 6px rgba(0, 240, 255, 0.2);
+  transition: all 0.25s ease;
+}
+
+.overview-page-wrapper::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.85) 0%, rgba(0, 180, 255, 0.7) 100%);
+  border: 1.5px solid #000000;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.3);
+}
+
+/* --------------------------------------------------------------------------
+   HERO SECTION (FIRST FULL VIEWPORT)
+   -------------------------------------------------------------------------- */
+.overview-hero-section {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #000000;
+}
+
+.hero-canvas-container {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+/* Scroll Cue Indicator */
+.hero-scroll-cue {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  cursor: pointer;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.hero-scroll-cue:hover {
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.scroll-pill-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: rgba(8, 18, 36, 0.8);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 24px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 240, 255, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.scroll-mouse-icon {
+  width: 12px;
+  height: 18px;
+  border: 1.5px solid var(--cyan-primary);
+  border-radius: 6px;
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.mouse-wheel-dot {
+  width: 2.5px;
+  height: 4px;
+  background: var(--cyan-primary);
+  border-radius: 1.5px;
+  margin-top: 2px;
+  animation: mouseWheelAnim 1.6s infinite ease-in-out;
+}
+
+@keyframes mouseWheelAnim {
+  0% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(5px); opacity: 0.3; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.scroll-cue-text {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: var(--cyan-primary);
+  text-transform: uppercase;
+}
+
+.scroll-chevron-anim {
+  color: var(--cyan-primary);
+  animation: bounceAnim 1.6s infinite ease-in-out;
+}
+
+@keyframes bounceAnim {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 2: SYSTEM ARCHITECTURE & LIFECYCLE
+   -------------------------------------------------------------------------- */
+.overview-explanation-section {
+  width: 100%;
+  padding: 4.5rem 2.5rem 3.5rem;
+  background: #000000;
+  border-top: 1px solid rgba(0, 240, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.section-header-wrap {
+  text-align: center;
+  max-width: 860px;
+  margin-bottom: 3rem;
+}
+
+.section-eyebrow {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  color: var(--cyan-primary);
+  text-transform: uppercase;
+  margin-bottom: 0.75rem;
+}
+
+.section-title {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  margin: 0 0 1rem 0;
+}
+
+.section-desc {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #94a3b8;
+  margin: 0 auto;
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 3: CORE OPERATING PRINCIPLE & PROJECT ACTION
+   -------------------------------------------------------------------------- */
+.overview-principles-section {
+  width: 100%;
+  padding: 3rem 2.5rem 5rem;
+  background: #000000;
+  display: flex;
+  justify-content: center;
+}
+
+.principle-banner-box {
+  width: 100%;
+  max-width: 960px;
+  background: linear-gradient(135deg, rgba(10, 22, 44, 0.6) 0%, rgba(6, 14, 28, 0.8) 100%);
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  border-radius: 16px;
+  padding: 2.5rem 2rem;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  position: relative;
+  overflow: hidden;
+}
+
+.principle-banner-box::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cyan-primary), transparent);
+}
+
+.principle-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--cyan-primary);
+  text-transform: uppercase;
+  margin-bottom: 0.75rem;
+}
+
+.principle-quote {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.2px;
+  margin: 0 0 1.25rem 0;
+  line-height: 1.4;
+}
+
+.principle-accent-line {
+  width: 50px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  margin: 0 auto 1.75rem auto;
+}
+
+.cta-action-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.cta-prompt-question {
+  font-size: 13.5px;
+  color: #94a3b8;
+  margin: 0;
+}
+
+.btn-start-building {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 24px;
+  background: linear-gradient(135deg, var(--cyan-primary) 0%, #0099ff 100%);
+  border: none;
+  border-radius: 8px;
+  color: #030712;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(0, 240, 255, 0.35);
+  transition: all 0.25s ease;
+}
+
+.btn-start-building:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 26px rgba(0, 240, 255, 0.5);
+}
+
+/* --------------------------------------------------------------------------
+   FLOATING SCROLL-TO-TOP BUTTON
+   -------------------------------------------------------------------------- */
+.btn-scroll-to-top {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(8, 20, 38, 0.85);
+  border: 1.5px solid var(--cyan-primary);
+  color: var(--cyan-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 100;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6), 0 0 14px rgba(0, 240, 255, 0.2);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(15px);
+  pointer-events: none;
+  transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.btn-scroll-to-top.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.btn-scroll-to-top:hover {
+  background: var(--cyan-primary);
+  color: #030712;
+  box-shadow: 0 6px 24px rgba(0, 240, 255, 0.5);
+  transform: translateY(-3px);
+}

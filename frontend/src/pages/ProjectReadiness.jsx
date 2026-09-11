@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { fetchProject, analyzeProjectReadiness } from '../api';
+import WorkspaceLoader from '../components/WorkspaceLoader';
 
 const STAGES = [
   'Reading Business Analysis',
@@ -77,7 +78,7 @@ export default function ProjectReadiness() {
     }
   };
 
-  if (loading) return <div style={{ padding: '3rem', color: 'var(--cyan-primary)', textAlign: 'center' }}>LOADING PROJECT READINESS...</div>;
+  if (loading) return <WorkspaceLoader label="INITIALIZING PROJECT READINESS" />;
 
   if (error && !project) {
     return (
@@ -336,7 +337,7 @@ export default function ProjectReadiness() {
             <h3 style={{ fontSize: '1.1rem', color: 'white', marginBottom: '1.5rem' }}>Business Requirement Coverage</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {analysis.requirementCoverage.map((req, i) => {
-                const isSat = req.coverage === 'SATISFIED';
+                const isSat = req.coverage === 'SATISFIED' || req.coverage === 'FULLY_SATISFIED' || req.status === 'FULLY_SATISFIED';
                 return (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: 'rgba(255,255,255,0.02)', borderRadius: '4px' }}>
                     <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
@@ -344,7 +345,7 @@ export default function ProjectReadiness() {
                       <span style={{ fontSize: '14px', color: 'white' }}>{req.requirementName}</span>
                     </div>
                     <span style={{ fontSize: '12px', color: isSat ? 'var(--emerald)' : 'var(--amber)', fontWeight: 'bold' }}>
-                      {isSat ? '✓ SATISFIED' : `⚠ ${req.coverage.replace('_', ' ')}`}
+                      {isSat ? '✓ SATISFIED' : `⚠ ${(req.coverage || req.status || 'REVIEW').replace('_', ' ')}`}
                     </span>
                   </div>
                 );

@@ -1,17 +1,21 @@
+import os
+import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from database import engine, Base, check_db_health
+from models import db_models
 from routes import project_routes
 
-app = FastAPI(title="BlueprintIQ API")
-
-import os
-from database import engine, Base
-from models import db_models
-
-# Create tables on startup
+# Ensure database schema is initialized on startup
 Base.metadata.create_all(bind=engine)
 
-# Configure CORS for local development
+app = FastAPI(
+    title="BlueprintIQ API",
+    description="Universal Pre-Development Data Engineering Architecture & Verification Platform",
+    version="1.0.0"
+)
+
+# Configure CORS for local development and deployed environments
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -28,8 +32,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Register project routing module
 app.include_router(project_routes.router, prefix="/api/projects", tags=["projects"])
 
+@app.get("/health")
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok"}
+    """
+    Sanitized system and database health check.
+    Does not leak credentials or sensitive connection strings.
+    """
+    db_health = check_db_health()
+    is_healthy = db_health["status"] == "connected"
+    return {
+        "status": "healthy" if is_healthy else "unhealthy",
+        "database": db_health["status"],
+        "database_type": db_health["database_type"],
+        "environment": os.getenv("ENVIRONMENT", "development"),
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()
+    }

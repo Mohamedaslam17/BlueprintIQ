@@ -1,21 +1,62 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fetchProjects, createProject } from '../api';
+import { 
+  Plus, 
+  MoreVertical, 
+  ArrowRight, 
+  X, 
+  AlertCircle, 
+  Folder, 
+  Loader2,
+  CheckCircle2,
+  Trash2,
+  Pencil
+} from 'lucide-react';
+import { fetchProjects, createProject, updateProject, deleteProject } from '../api';
+import WorkspaceLoader from '../components/WorkspaceLoader';
+import './MyProjects.css';
+
+const BLUEPRINTIQ_PHASES = [
+  { id: 'brd', number: '01', name: '01 — Business Analysis', defaultSubtitle: 'Business Requirements' },
+  { id: 'ssa', number: '02', name: '02 — Data Model Review', defaultSubtitle: 'Source System Analysis' },
+  { id: 'sttm', number: '03', name: '03 — Mapping Validation', defaultSubtitle: 'Source-to-Target Mapping' },
+  { id: 'readiness', number: '04', name: '04 — Project Readiness', defaultSubtitle: 'Final Readiness Gate' }
+];
 
 export default function MyProjects() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   
+  // Modal & Form State (Create)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newProject, setNewProject] = useState({ projectName: '', domain: '', description: '' });
   const [formErrors, setFormErrors] = useState({});
   const [isCreating, setIsCreating] = useState(false);
   
+  // Modal & Form State (Edit)
+  const [projectToEdit, setProjectToEdit] = useState(null);
+  const [editFormErrors, setEditFormErrors] = useState({});
+  const [isEditing, setIsEditing] = useState(false);
+
+  // Interactive UI State
+  const [openMenuProjectId, setOpenMenuProjectId] = useState(null);
+  const [hoveredPhase, setHoveredPhase] = useState(null); // { projectId, phaseIndex }
+  const [projectToDelete, setProjectToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+  
   const navigate = useNavigate();
 
   useEffect(() => {
     loadProjects();
+  }, []);
+
+  // Close open action menu on outside click
+  useEffect(() => {
+    const handleOutsideClick = () => setOpenMenuProjectId(null);
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
   }, []);
 
   const loadProjects = async () => {
@@ -38,7 +79,7 @@ export default function MyProjects() {
     // Validation
     const errors = {};
     if (!newProject.projectName.trim()) errors.projectName = 'Project Name is required';
-    if (!newProject.domain.trim()) errors.domain = 'Domain is required';
+    if (!newProject.domain.trim()) errors.domain = 'Business Domain is required';
     
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -53,209 +94,771 @@ export default function MyProjects() {
       setIsModalOpen(false);
       setNewProject({ projectName: '', domain: '', description: '' });
     } catch (err) {
-      setFormErrors({ submit: 'Failed to create project.' });
+      setFormErrors({ submit: 'Failed to create project. Please try again.' });
     } finally {
       setIsCreating(false);
     }
   };
 
-  return (
-    <div style={{ padding: '3rem', height: '100%', overflowY: 'auto' }}>
-      
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3rem' }}>
-        <div>
-          <h1 style={{ fontSize: '2rem', marginBottom: '0.5rem', color: 'white' }}>MY PROJECTS</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Create and manage your data engineering projects</p>
-        </div>
-        <button 
-          onClick={() => setIsModalOpen(true)}
-          style={{ 
-            background: 'var(--cyan-primary)', 
-            color: '#000', 
-            border: 'none', 
-            padding: '12px 24px', 
-            borderRadius: '6px', 
-            fontWeight: 'bold', 
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <span style={{ fontSize: '1.2rem' }}>+</span> NEW PROJECT
-        </button>
-      </div>
+  const handleEditClick = (project, e) => {
+    e.stopPropagation();
+    setOpenMenuProjectId(null);
+    setEditFormErrors({});
+    setProjectToEdit({
+      projectId: project.projectId,
+      projectName: project.projectName || '',
+      domain: project.domain || '',
+      description: project.description || ''
+    });
+  };
 
-      {/* Error State */}
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!projectToEdit) return;
+
+    const errors = {};
+    if (!projectToEdit.projectName.trim()) errors.projectName = 'Project Name is required';
+    if (!projectToEdit.domain.trim()) errors.domain = 'Business Domain is required';
+
+    if (Object.keys(errors).length > 0) {
+      setEditFormErrors(errors);
+      return;
+    }
+
+    try {
+      setIsEditing(true);
+      setEditFormErrors({});
+      const payload = {
+        projectName: projectToEdit.projectName.trim(),
+        domain: projectToEdit.domain.trim(),
+        description: projectToEdit.description.trim()
+      };
+      
+      const updated = await updateProject(projectToEdit.projectId, payload);
+      setProjects(prev => prev.map(p => 
+        p.projectId === projectToEdit.projectId ? { ...p, ...payload, ...updated } : p
+      ));
+      setProjectToEdit(null);
+    } catch (err) {
+      console.error('Failed to update project details:', err);
+      setEditFormErrors({ submit: 'Failed to save changes. Please try again.' });
+    } finally {
+      setIsEditing(false);
+    }
+  };
+
+  const handleToggleComplete = async (project, e) => {
+    e.stopPropagation();
+    setOpenMenuProjectId(null);
+    const isCurrentlyCompleted = (project.status || '').toUpperCase() === 'COMPLETED';
+    const newStatus = isCurrentlyCompleted ? 'IN_PROGRESS' : 'COMPLETED';
+    const newProgress = isCurrentlyCompleted ? (project.progress === 100 ? 75 : project.progress) : 100;
+    
+    try {
+      setActionLoadingId(project.projectId);
+      // Optimistic update
+      setProjects(prev => prev.map(p => 
+        p.projectId === project.projectId ? { ...p, status: newStatus, progress: newProgress } : p
+      ));
+      await updateProject(project.projectId, { status: newStatus, progress: newProgress });
+    } catch (err) {
+      console.error('Failed to update project status:', err);
+      loadProjects();
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleDeleteClick = (project, e) => {
+    e.stopPropagation();
+    setOpenMenuProjectId(null);
+    setProjectToDelete(project);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!projectToDelete) return;
+    try {
+      setIsDeleting(true);
+      await deleteProject(projectToDelete.projectId);
+      setProjects(prev => prev.filter(p => p.projectId !== projectToDelete.projectId));
+      setProjectToDelete(null);
+    } catch (err) {
+      console.error('Failed to delete project:', err);
+      alert('Failed to delete project. Please try again.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const formatLastUpdated = (dateString) => {
+    if (!dateString) return '09 Jul 2026';
+    try {
+      const d = new Date(dateString);
+      if (isNaN(d.getTime())) return dateString;
+      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch {
+      return dateString;
+    }
+  };
+
+  const getStatusBadgeConfig = (statusStr) => {
+    const normalized = (statusStr || 'DRAFT').toUpperCase().replace(/\s+/g, '_');
+    switch (normalized) {
+      case 'IN_PROGRESS':
+        return { label: 'IN PROGRESS', className: 'status-in-progress' };
+      case 'COMPLETED':
+        return { label: 'COMPLETED', className: 'status-completed' };
+      case 'ON_HOLD':
+        return { label: 'ON HOLD', className: 'status-on-hold' };
+      case 'DRAFT':
+      default:
+        return { label: 'DRAFT', className: 'status-draft' };
+    }
+  };
+
+  const getCompletedCount = (project) => {
+    if (!project) return 0;
+    
+    const currentStageUpper = (project.currentStage || '').toUpperCase();
+    const statusUpper = (project.status || '').toUpperCase();
+
+    // 1. If explicitly marked COMPLETED or 100%
+    if (statusUpper === 'COMPLETED' || currentStageUpper === 'COMPLETED' || project.progress === 100) {
+      return 4;
+    }
+
+    // 2. Count completed stages from stages array
+    if (Array.isArray(project.stages) && project.stages.length > 0) {
+      const completedStages = project.stages.filter(s => (s.status || '').toUpperCase() === 'COMPLETED').length;
+      if (completedStages === 4) return 4;
+      if (completedStages > 0) return Math.min(4, completedStages);
+    }
+
+    // 3. From numerical progress
+    if (typeof project.progress === 'number' && project.progress > 0) {
+      return Math.min(4, Math.max(0, Math.round(project.progress / 25)));
+    }
+
+    // 4. From current stage name
+    if (currentStageUpper === 'READINESS' || currentStageUpper === 'PROJECT READINESS') return 3;
+    if (currentStageUpper === 'STTM') return 2;
+    if (currentStageUpper === 'SSA') return 1;
+
+    return 0;
+  };
+
+  const getProjectPhaseProgressData = (project) => {
+    const completedCount = getCompletedCount(project);
+
+    return BLUEPRINTIQ_PHASES.map((phaseDef, idx) => {
+      let statusLabel = 'Status: Pending';
+      let stateClass = 'locked';
+
+      if (idx < completedCount) {
+        statusLabel = 'Status: Completed';
+        stateClass = 'completed';
+      } else if (idx === completedCount && completedCount < 4) {
+        statusLabel = 'Status: In Progress';
+        stateClass = 'current';
+      } else {
+        statusLabel = 'Status: Pending';
+        stateClass = 'locked';
+      }
+
+      // Check if project has an explicit stage object that marks it completed
+      const stageObj = project.stages && project.stages[idx];
+      if (stageObj) {
+        const s = (stageObj.status || '').toUpperCase();
+        if (s === 'COMPLETED' || completedCount === 4) {
+          statusLabel = 'Status: Completed';
+          stateClass = 'completed';
+        } else if (s === 'CURRENT' && stateClass !== 'completed') {
+          statusLabel = 'Status: In Progress';
+          stateClass = 'current';
+        }
+      }
+
+      return {
+        phaseDef,
+        statusLabel,
+        stateClass,
+        isCompleted: stateClass === 'completed',
+        isCurrent: stateClass === 'current'
+      };
+    });
+  };
+
+  return (
+    <div className="my-projects-container">
+      
+      {/* --------------------------------------------------------------------
+          PAGE HEADER
+          -------------------------------------------------------------------- */}
+      <header className="projects-header">
+        <div className="projects-header-info">
+          <h1 className="projects-title">MY PROJECTS</h1>
+          <p className="projects-subtitle">Create and manage your data engineering projects</p>
+        </div>
+        
+        <button 
+          className="btn-new-project"
+          onClick={() => {
+            setFormErrors({});
+            setIsModalOpen(true);
+          }}
+          title="Create a new BlueprintIQ project"
+        >
+          <Plus size={18} strokeWidth={2.5} />
+          <span>NEW PROJECT</span>
+        </button>
+      </header>
+
+      {/* Error State Banner */}
       {error && (
-        <div style={{ background: 'rgba(255, 50, 50, 0.1)', border: '1px solid #ff3333', padding: '1rem', borderRadius: '8px', color: '#ffaaa', marginBottom: '2rem' }}>
-          {error}
+        <div style={{ 
+          background: 'rgba(239, 68, 68, 0.12)', 
+          border: '1px solid rgba(239, 68, 68, 0.4)', 
+          padding: '1rem 1.25rem', 
+          borderRadius: '10px', 
+          color: '#fca5a5', 
+          marginBottom: '2rem',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          fontSize: '0.88rem'
+        }}>
+          <AlertCircle size={18} color="#ef4444" />
+          <span>{error}</span>
         </div>
       )}
 
       {/* Loading State */}
       {loading && !error && (
-        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--cyan-primary)' }}>
-          Loading projects...
-        </div>
+        <WorkspaceLoader label="LOADING PROJECTS" minHeight="260px" />
       )}
 
       {/* Empty State */}
       {!loading && !error && projects.length === 0 && (
-        <div className="glass-panel" style={{ textAlign: 'center', padding: '5rem 2rem', border: '1px dashed rgba(0, 240, 255, 0.3)' }}>
-          <div style={{ fontSize: '3rem', marginBottom: '1rem', color: 'rgba(255,255,255,0.1)' }}>📁</div>
-          <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem', color: 'white' }}>NO PROJECTS YET</h2>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: '400px', margin: '0 auto 2rem', lineHeight: '1.5' }}>
+        <div className="projects-empty-state">
+          <div className="empty-icon">📁</div>
+          <h2 className="empty-title">NO PROJECTS YET</h2>
+          <p className="empty-desc">
             Create your first Data Engineering project to begin the BlueprintIQ review lifecycle.
           </p>
           <button 
-            onClick={() => setIsModalOpen(true)}
-            style={{ 
-              background: 'transparent', 
-              color: 'var(--cyan-primary)', 
-              border: '1px solid var(--cyan-primary)', 
-              padding: '10px 20px', 
-              borderRadius: '6px', 
-              cursor: 'pointer' 
+            className="btn-new-project"
+            onClick={() => {
+              setFormErrors({});
+              setIsModalOpen(true);
             }}
           >
-            + CREATE YOUR FIRST PROJECT
+            <Plus size={16} strokeWidth={2.5} />
+            <span>CREATE YOUR FIRST PROJECT</span>
           </button>
         </div>
       )}
 
-      {/* Project Grid */}
+      {/* --------------------------------------------------------------------
+          PROJECTS GRID
+          -------------------------------------------------------------------- */}
       {!loading && !error && projects.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))', gap: '2rem' }}>
-          {projects.map(project => (
-            <div 
-              key={project.projectId} 
-              className="glass-panel project-card"
-              onClick={() => navigate(`/projects/${project.projectId}`)}
-              style={{ 
-                padding: '1.5rem', 
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                border: '1px solid rgba(255,255,255,0.1)'
-              }}
-            >
-              <div style={{ marginBottom: '1rem' }}>
-                <h3 style={{ fontSize: '1.2rem', marginBottom: '4px', color: 'white' }}>{project.projectName}</h3>
-                <span style={{ fontSize: '12px', color: 'var(--cyan-primary)' }}>{project.domain}</span>
-              </div>
-              
-              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '1.5rem', minHeight: '40px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                {project.description || 'No description provided.'}
-              </p>
+        <>
+          <div className="projects-grid">
+            {projects.map((project) => {
+              const statusCfg = getStatusBadgeConfig(project.status);
+              const isMenuOpen = openMenuProjectId === project.projectId;
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-                <div>
-                  <p style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '4px' }}>Status</p>
-                  <p style={{ fontSize: '12px', fontWeight: 'bold' }}>{project.status}</p>
-                </div>
-                <div>
-                  <p style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '4px' }}>Current Stage</p>
-                  <p style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--cyan-primary)' }}>{project.currentStage}</p>
-                </div>
-                <div>
-                  <p style={{ fontSize: '10px', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '4px' }}>Progress</p>
-                  <p style={{ fontSize: '12px', fontWeight: 'bold' }}>{project.progress / 25} / 4</p>
-                </div>
-              </div>
+              return (
+                <div 
+                  key={project.projectId} 
+                  className="project-card-wrapper"
+                  onClick={() => navigate(`/projects/${project.projectId}`)}
+                  title={`Open project: ${project.projectName}`}
+                >
+                  
+                  {/* Card Header: Title & Action Menu */}
+                  <div className="card-header-row">
+                    <div className="card-title-group">
+                      <h3 className="card-project-name">{project.projectName}</h3>
+                      <span className="card-project-domain">{project.domain || 'Data Warehouse'}</span>
+                    </div>
 
-              {/* Progress Indicator */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem', background: 'rgba(0,0,0,0.3)', borderRadius: '6px' }}>
-                {project.stages.map((stage, idx) => (
-                  <React.Fragment key={stage.id}>
-                    <div style={{ 
-                      width: '12px', 
-                      height: '12px', 
-                      borderRadius: '50%',
-                      background: stage.status === 'CURRENT' || stage.status === 'COMPLETED' ? 'var(--cyan-primary)' : 'transparent',
-                      border: `2px solid ${stage.status === 'CURRENT' || stage.status === 'COMPLETED' ? 'var(--cyan-primary)' : 'rgba(255,255,255,0.2)'}`,
-                      boxShadow: stage.status === 'CURRENT' ? '0 0 10px var(--cyan-primary)' : 'none'
-                    }}></div>
-                    {idx < project.stages.length - 1 && (
-                      <div style={{ 
-                        flex: 1, 
-                        height: '2px', 
-                        background: project.stages[idx].status === 'COMPLETED' || project.stages[idx+1].status === 'CURRENT' ? 'var(--cyan-primary)' : 'rgba(255,255,255,0.1)',
-                        margin: '0 8px'
-                      }}></div>
-                    )}
-                  </React.Fragment>
-                ))}
-              </div>
-              
-              <div style={{ marginTop: '1rem', fontSize: '10px', color: 'rgba(255,255,255,0.3)', textAlign: 'right' }}>
-                Last updated: {new Date(project.updatedAt).toLocaleDateString()}
-              </div>
-            </div>
-          ))}
-        </div>
+                    {/* Three-Dot Action Menu */}
+                    <div 
+                      className="card-menu-container"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button 
+                        className="btn-card-menu"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuProjectId(isMenuOpen ? null : project.projectId);
+                        }}
+                        title="Project options"
+                        aria-label="Project actions"
+                      >
+                        <MoreVertical size={16} />
+                      </button>
+
+                      {isMenuOpen && (
+                        <div className="card-menu-dropdown">
+                          <button 
+                            className="menu-item"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuProjectId(null);
+                              navigate(`/projects/${project.projectId}`);
+                            }}
+                          >
+                            <div className="menu-item-left">
+                              <Folder size={14} className="menu-item-icon text-cyan" />
+                              <span>Open Project</span>
+                            </div>
+                            <ArrowRight size={13} />
+                          </button>
+
+                          <button 
+                            className="menu-item menu-item-edit"
+                            onClick={(e) => handleEditClick(project, e)}
+                            title="Edit project name and domain"
+                          >
+                            <div className="menu-item-left">
+                              <Pencil size={14} className="menu-item-icon text-cyan" />
+                              <span>Edit Project</span>
+                            </div>
+                          </button>
+
+                          <button 
+                            className="menu-item menu-item-complete"
+                            onClick={(e) => handleToggleComplete(project, e)}
+                            title={(project.status || '').toUpperCase() === 'COMPLETED' ? "Mark project as In Progress" : "Mark project as Completed"}
+                          >
+                            <div className="menu-item-left">
+                              <CheckCircle2 size={14} className="menu-item-icon text-emerald" />
+                              <span>
+                                {(project.status || '').toUpperCase() === 'COMPLETED'
+                                  ? 'Mark as In Progress'
+                                  : 'Mark as Completed'}
+                              </span>
+                            </div>
+                          </button>
+
+                          <div className="menu-divider" />
+
+                          <button 
+                            className="menu-item menu-item-danger"
+                            onClick={(e) => handleDeleteClick(project, e)}
+                            title="Delete project"
+                          >
+                            <div className="menu-item-left">
+                              <Trash2 size={14} className="menu-item-icon text-danger" />
+                              <span>Delete Project</span>
+                            </div>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  {/* Description */}
+                  <p className="card-description">
+                    {project.description || 'Pre-development data warehouse and intelligence assessment.'}
+                  </p>
+
+                  {/* Metadata Row: Status, Current Stage, Progress */}
+                  <div className="card-metadata-row">
+                    <div className="metadata-col">
+                      <span className="metadata-label">Status</span>
+                      <div className={`status-badge ${statusCfg.className}`}>
+                        <span className="status-badge-dot" />
+                        <span>{statusCfg.label}</span>
+                      </div>
+                    </div>
+
+                    <div className="metadata-col">
+                      <span className="metadata-label">Current Stage</span>
+                      <span className="metadata-value stage-name">
+                        {getCompletedCount(project) === 4 ? 'Completed' : (project.currentStage || 'Business Analysis')}
+                      </span>
+                    </div>
+
+                    <div className="metadata-col">
+                      <span className="metadata-label">Progress</span>
+                      <span className="metadata-value">
+                        {getCompletedCount(project)} / 4
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Interactive Horizontal Phase Progress */}
+                  <div 
+                    className="phase-progress-strip"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {(() => {
+                      const phasesData = getProjectPhaseProgressData(project);
+                      return phasesData.map((item, idx) => {
+                        const { phaseDef, statusLabel, stateClass, isCompleted } = item;
+                        const isHovered = hoveredPhase?.projectId === project.projectId && hoveredPhase?.phaseIndex === idx;
+                        const nextPhase = phasesData[idx + 1];
+                        const isTrackActive = isCompleted && nextPhase && (nextPhase.isCompleted || nextPhase.isCurrent);
+
+                        return (
+                          <React.Fragment key={phaseDef.id}>
+                            {/* Phase Node Dot */}
+                            <div 
+                              className="phase-node-container"
+                              onMouseEnter={() => setHoveredPhase({ projectId: project.projectId, phaseIndex: idx })}
+                              onMouseLeave={() => setHoveredPhase(null)}
+                            >
+                              <div className={`phase-node-dot ${stateClass}`} />
+
+                              {/* Hover Tooltip */}
+                              {isHovered && (
+                                <div className="phase-tooltip">
+                                  <span className="tooltip-phase-title">{phaseDef.name}</span>
+                                  <span className="tooltip-phase-status">{statusLabel}</span>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Connecting Track between Nodes */}
+                            {idx < 3 && (
+                              <div className={`phase-connector-track ${isTrackActive ? 'active' : ''}`} />
+                            )}
+                          </React.Fragment>
+                        );
+                      });
+                    })()}
+                  </div>
+                  
+                  {/* Card Footer: Last Updated & Open Project Action */}
+                  <div className="card-footer-row">
+                    <span className="card-updated-time">
+                      Last updated: {formatLastUpdated(project.updatedAt || project.createdAt)}
+                    </span>
+
+                    <span className="card-open-action">
+                      <span>Open Project</span>
+                      <ArrowRight size={13} className="card-open-icon" />
+                    </span>
+                  </div>
+
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Subtle Workspace Footer Notice */}
+          <p className="projects-subtle-footer-notice">
+            Create a new project to begin a BlueprintIQ assessment.
+          </p>
+        </>
       )}
 
-      {/* Create Project Modal */}
+      {/* --------------------------------------------------------------------
+          NEW PROJECT MODAL
+          -------------------------------------------------------------------- */}
       {isModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, backdropFilter: 'blur(5px)' }}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '500px', padding: '2rem', border: '1px solid var(--cyan-primary)', boxShadow: '0 0 30px rgba(0, 240, 255, 0.1)' }}>
-            <h2 style={{ fontSize: '1.5rem', marginBottom: '1.5rem', color: 'white' }}>CREATE NEW PROJECT</h2>
+        <div 
+          className="modal-backdrop"
+          onClick={() => !isCreating && setIsModalOpen(false)}
+        >
+          <div 
+            className="modal-dialog-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header-row">
+              <h2 className="modal-title">CREATE NEW PROJECT</h2>
+              <button 
+                className="btn-modal-close"
+                onClick={() => !isCreating && setIsModalOpen(false)}
+                title="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
             
-            <form onSubmit={handleCreateProject}>
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>Project Name *</label>
+            <form onSubmit={handleCreateProject} className="modal-form" noValidate>
+              
+              {/* Project Name */}
+              <div className="modal-field-group">
+                <label className="modal-label">Project Name *</label>
                 <input 
                   type="text" 
                   value={newProject.projectName}
                   onChange={e => setNewProject({...newProject, projectName: e.target.value})}
-                  style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: `1px solid ${formErrors.projectName ? '#ff3333' : 'rgba(255,255,255,0.2)'}`, color: 'white', borderRadius: '4px', outline: 'none' }}
+                  className={`modal-input ${formErrors.projectName ? 'has-error' : ''}`}
                   placeholder="e.g. Retail Analytics Platform"
+                  disabled={isCreating}
+                  autoFocus
                 />
-                {formErrors.projectName && <p style={{ color: '#ff3333', fontSize: '11px', marginTop: '4px' }}>{formErrors.projectName}</p>}
+                {formErrors.projectName && (
+                  <p className="field-error-text">{formErrors.projectName}</p>
+                )}
               </div>
 
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>Domain *</label>
+              {/* Business Domain */}
+              <div className="modal-field-group">
+                <label className="modal-label">Business Domain / Industry *</label>
                 <input 
                   type="text" 
                   value={newProject.domain}
                   onChange={e => setNewProject({...newProject, domain: e.target.value})}
-                  style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: `1px solid ${formErrors.domain ? '#ff3333' : 'rgba(255,255,255,0.2)'}`, color: 'white', borderRadius: '4px', outline: 'none' }}
-                  placeholder="e.g. Retail, Aviation, Finance"
+                  className={`modal-input ${formErrors.domain ? 'has-error' : ''}`}
+                  placeholder="e.g. Retail, Banking, Healthcare, Supply Chain, Insurance"
+                  disabled={isCreating}
                 />
-                {formErrors.domain && <p style={{ color: '#ff3333', fontSize: '11px', marginTop: '4px' }}>{formErrors.domain}</p>}
+                {/* Domain Quick Select Chips */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                  {['Retail', 'Banking', 'Healthcare', 'Aviation', 'Insurance', 'Manufacturing', 'Telecommunications', 'Logistics', 'Finance'].map(dom => (
+                    <button
+                      key={dom}
+                      type="button"
+                      onClick={() => setNewProject({ ...newProject, domain: dom })}
+                      style={{
+                        padding: '2px 8px',
+                        fontSize: '11px',
+                        background: newProject.domain === dom ? 'rgba(0,240,255,0.2)' : 'rgba(255,255,255,0.05)',
+                        border: `1px solid ${newProject.domain === dom ? 'var(--cyan-primary)' : 'rgba(255,255,255,0.1)'}`,
+                        borderRadius: '4px',
+                        color: newProject.domain === dom ? 'var(--cyan-primary)' : '#999',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {dom}
+                    </button>
+                  ))}
+                </div>
+                {formErrors.domain && (
+                  <p className="field-error-text">{formErrors.domain}</p>
+                )}
               </div>
 
-              <div style={{ marginBottom: '2rem' }}>
-                <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>Description</label>
+              {/* Description */}
+              <div className="modal-field-group">
+                <label className="modal-label">Description</label>
                 <textarea 
                   value={newProject.description}
                   onChange={e => setNewProject({...newProject, description: e.target.value})}
-                  style={{ width: '100%', padding: '12px', background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.2)', color: 'white', borderRadius: '4px', minHeight: '80px', outline: 'none' }}
-                  placeholder="Optional description of the project goals..."
+                  className="modal-textarea"
+                  placeholder="Optional description of the data warehouse scope or assessment goals..."
+                  disabled={isCreating}
                 />
               </div>
 
-              {formErrors.submit && <p style={{ color: '#ff3333', fontSize: '12px', marginBottom: '1rem' }}>{formErrors.submit}</p>}
+              {formErrors.submit && (
+                <div style={{ 
+                  background: 'rgba(239, 68, 68, 0.12)', 
+                  border: '1px solid rgba(239, 68, 68, 0.35)', 
+                  padding: '8px 12px', 
+                  borderRadius: '6px', 
+                  color: '#fca5a5', 
+                  fontSize: '0.8rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}>
+                  <AlertCircle size={14} color="#ef4444" />
+                  <span>{formErrors.submit}</span>
+                </div>
+              )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+              {/* Modal Actions */}
+              <div className="modal-actions-row">
                 <button 
                   type="button" 
+                  className="btn-modal-cancel"
                   onClick={() => setIsModalOpen(false)}
-                  style={{ padding: '10px 20px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: 'white', borderRadius: '4px', cursor: 'pointer' }}
+                  disabled={isCreating}
                 >
                   CANCEL
                 </button>
                 <button 
                   type="submit" 
+                  className="btn-modal-create"
                   disabled={isCreating}
-                  style={{ padding: '10px 20px', background: 'var(--cyan-primary)', border: 'none', color: '#000', fontWeight: 'bold', borderRadius: '4px', cursor: isCreating ? 'not-allowed' : 'pointer', opacity: isCreating ? 0.7 : 1 }}
                 >
                   {isCreating ? 'CREATING...' : 'CREATE PROJECT'}
                 </button>
               </div>
+
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Project Modal */}
+      {projectToEdit && (
+        <div className="modal-backdrop" onClick={() => !isEditing && setProjectToEdit(null)}>
+          <div className="modal-container" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="modal-title-group">
+                <div className="modal-icon-badge">
+                  <Pencil size={18} />
+                </div>
+                <div>
+                  <h3 className="modal-title">Edit Project</h3>
+                  <p className="modal-subtitle">Update project name, domain, and description</p>
+                </div>
+              </div>
+              <button 
+                className="btn-modal-close" 
+                onClick={() => !isEditing && setProjectToEdit(null)}
+                disabled={isEditing}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="modal-form">
+              {/* Project Name */}
+              <div className="modal-field-group">
+                <label className="modal-label">Project Name *</label>
+                <input 
+                  type="text" 
+                  value={projectToEdit.projectName}
+                  onChange={e => setProjectToEdit({ ...projectToEdit, projectName: e.target.value })}
+                  className={`modal-input ${editFormErrors.projectName ? 'has-error' : ''}`}
+                  placeholder="e.g. Enterprise Analytics Platform"
+                  disabled={isEditing}
+                  autoFocus
+                />
+                {editFormErrors.projectName && (
+                  <p className="field-error-text">{editFormErrors.projectName}</p>
+                )}
+              </div>
+
+              {/* Business Domain */}
+              <div className="modal-field-group">
+                <label className="modal-label">Business Domain *</label>
+                <input 
+                  type="text" 
+                  value={projectToEdit.domain}
+                  onChange={e => setProjectToEdit({ ...projectToEdit, domain: e.target.value })}
+                  className={`modal-input ${editFormErrors.domain ? 'has-error' : ''}`}
+                  placeholder="e.g. Aviation, Retail, Supply Chain, Healthcare, Finance"
+                  disabled={isEditing}
+                />
+                {editFormErrors.domain && (
+                  <p className="field-error-text">{editFormErrors.domain}</p>
+                )}
+              </div>
+
+              {/* Description */}
+              <div className="modal-field-group">
+                <label className="modal-label">Description</label>
+                <textarea 
+                  value={projectToEdit.description}
+                  onChange={e => setProjectToEdit({ ...projectToEdit, description: e.target.value })}
+                  className="modal-textarea"
+                  placeholder="Optional description of the data warehouse scope or assessment goals..."
+                  disabled={isEditing}
+                />
+              </div>
+
+              {editFormErrors.submit && (
+                <div style={{ 
+                  background: 'rgba(239, 68, 68, 0.12)', 
+                  border: '1px solid rgba(239, 68, 68, 0.35)', 
+                  padding: '8px 12px', 
+                  borderRadius: '6px', 
+                  color: '#fca5a5', 
+                  fontSize: '0.8rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}>
+                  <AlertCircle size={14} color="#ef4444" />
+                  <span>{editFormErrors.submit}</span>
+                </div>
+              )}
+
+              {/* Modal Actions */}
+              <div className="modal-actions-row">
+                <button 
+                  type="button" 
+                  className="btn-modal-cancel"
+                  onClick={() => setProjectToEdit(null)}
+                  disabled={isEditing}
+                >
+                  CANCEL
+                </button>
+                <button 
+                  type="submit" 
+                  className="btn-modal-create"
+                  disabled={isEditing}
+                >
+                  {isEditing ? 'SAVING...' : 'SAVE CHANGES'}
+                </button>
+              </div>
+
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {projectToDelete && (
+        <div className="modal-backdrop" onClick={() => !isDeleting && setProjectToDelete(null)}>
+          <div 
+            className="modal-container delete-modal-container" 
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="delete-modal-header">
+              <div className="delete-modal-icon-wrap">
+                <Trash2 size={24} className="delete-modal-icon" />
+              </div>
+              <div className="delete-modal-title-group">
+                <h3 className="delete-modal-title">Delete Project</h3>
+                <p className="delete-modal-subtitle">Permanent action</p>
+              </div>
+              <button 
+                className="btn-modal-close" 
+                onClick={() => !isDeleting && setProjectToDelete(null)}
+                disabled={isDeleting}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="delete-modal-body">
+              <p className="delete-modal-text">
+                Are you sure you want to delete <strong className="highlight-delete-name">{projectToDelete.projectName}</strong>?
+              </p>
+              <p className="delete-modal-warning">
+                All associated requirements, source analysis, STTM validations, and readiness data will be permanently deleted.
+              </p>
+            </div>
+
+            <div className="modal-actions-row">
+              <button 
+                type="button" 
+                className="btn-modal-cancel"
+                onClick={() => setProjectToDelete(null)}
+                disabled={isDeleting}
+              >
+                CANCEL
+              </button>
+              <button 
+                type="button" 
+                className="btn-delete-confirm"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    <span>DELETING...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={16} />
+                    <span>DELETE PROJECT</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

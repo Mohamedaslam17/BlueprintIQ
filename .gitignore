@@ -26,7 +26,11 @@ Thumbs.db
 # Logs
 *.log
 
-# Local databases
+# Local databases and storage
 *.db
 *.sqlite
 *.sqlite3
+backend/storage/
+storage/
+scratch/
+backend/scratch/

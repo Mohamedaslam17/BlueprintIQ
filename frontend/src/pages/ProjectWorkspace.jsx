@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import WorkflowScene from '../three/WorkflowScene';
 import { fetchProject, deleteProject, uploadBRD, uploadSSA, uploadSTTM } from '../api';
+import WorkspaceLoader from '../components/WorkspaceLoader';
 
 export default function ProjectWorkspace() {
   const { id, view } = useParams();
@@ -163,7 +165,7 @@ export default function ProjectWorkspace() {
   };
 
   if (loading) {
-    return <div style={{ padding: '3rem', color: 'var(--cyan-primary)', textAlign: 'center' }}>Loading project workspace...</div>;
+    return <WorkspaceLoader label="INITIALIZING PROJECT" />;
   }
 
   if (error || !project) {
@@ -211,58 +213,136 @@ export default function ProjectWorkspace() {
   else if (project.currentStage === 'READINESS') nextStep = 'Ready for Engineering';
 
   return (
-    <div style={{ padding: '2rem', height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <div>
-          <h1 style={{ fontSize: '1.5rem', marginBottom: '4px' }}>{project.projectName}</h1>
-          <p style={{ fontSize: '14px', color: 'var(--cyan-primary)' }}>{project.domain}</p>
-        </div>
-        <span style={{ fontSize: '12px', background: 'rgba(255,255,255,0.1)', padding: '4px 8px', borderRadius: '4px', color: '#ccc' }}>{project.status}</span>
+    <div className="workspace-content-fade-in" style={{ padding: '2rem', height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+      
+      {/* Back to Projects Button */}
+      <button 
+        onClick={() => navigate('/projects')}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '8px 14px',
+          background: 'rgba(8, 16, 32, 0.75)',
+          border: '1px solid rgba(0, 240, 255, 0.25)',
+          borderRadius: '8px',
+          color: 'var(--cyan-primary)',
+          fontSize: '0.85rem',
+          fontWeight: '600',
+          cursor: 'pointer',
+          backdropFilter: 'blur(10px)',
+          transition: 'all 0.2s ease',
+          marginBottom: '1.25rem',
+          width: 'fit-content'
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = 'rgba(0, 240, 255, 0.12)';
+          e.currentTarget.style.borderColor = 'rgba(0, 240, 255, 0.5)';
+          e.currentTarget.style.color = '#ffffff';
+          e.currentTarget.style.boxShadow = '0 0 14px rgba(0, 240, 255, 0.3)';
+          e.currentTarget.style.transform = 'translateX(-2px)';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'rgba(8, 16, 32, 0.75)';
+          e.currentTarget.style.borderColor = 'rgba(0, 240, 255, 0.25)';
+          e.currentTarget.style.color = 'var(--cyan-primary)';
+          e.currentTarget.style.boxShadow = 'none';
+          e.currentTarget.style.transform = 'none';
+        }}
+        title="Back to My Projects"
+      >
+        <ArrowLeft size={16} />
+        <span>Back to Projects</span>
+      </button>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <h1 style={{ fontSize: '1.5rem', marginBottom: '4px' }}>{project.projectName}</h1>
+        <p style={{ fontSize: '14px', color: 'var(--cyan-primary)' }}>{project.domain}</p>
       </div>
 
-      <div className="glass-panel" style={{ flex: 1, minHeight: '450px', marginBottom: '2rem', position: 'relative' }}>
-        <WorkflowScene stages={project.stages} />
-      </div>
+      {(() => {
+        const completedCount = (() => {
+          const isDone = project.progress === 100 || (project.currentStage || '').toUpperCase() === 'COMPLETED' || (project.status || '').toUpperCase() === 'COMPLETED';
+          if (isDone) return 4;
+          if (Array.isArray(project.stages) && project.stages.length > 0) {
+            const completedStages = project.stages.filter(s => (s.status || '').toUpperCase() === 'COMPLETED').length;
+            if (completedStages === 4) return 4;
+            if (completedStages > 0) return completedStages;
+          }
+          return Math.min(4, Math.max(0, Math.round((project.progress || 0) / 25)));
+        })();
 
-      <div className="glass-panel" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '2rem', padding: '1.5rem', marginBottom: '2rem' }}>
-        <div>
-          <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '8px', textTransform: 'uppercase' }}>Overall Progress</p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '50%', border: '2px solid var(--cyan-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>{project.progress}%</div>
-            <div>
-              <p style={{ fontSize: '12px' }}>{project.progress / 25}/4 Completed</p>
-              <p style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Complete current step to unlock next</p>
+        const isProjectDone = completedCount === 4;
+        const effectiveProgress = isProjectDone ? 100 : (typeof project.progress === 'number' ? project.progress : completedCount * 25);
+
+        const normalizedStages = (project.stages || []).map((stage, idx) => {
+          let status = stage.status || 'LOCKED';
+          if (isProjectDone || idx < completedCount) {
+            status = 'COMPLETED';
+          } else if (idx === completedCount && completedCount < 4) {
+            status = 'CURRENT';
+          }
+          return { ...stage, status };
+        });
+
+        return (
+          <>
+            <div className="glass-panel" style={{ flex: 1, minHeight: '480px', marginBottom: '2rem', position: 'relative' }}>
+              <WorkflowScene stages={normalizedStages} project={project} />
             </div>
-          </div>
-        </div>
-        
-        <div style={{ borderLeft: '1px solid var(--border-color)', paddingLeft: '2rem' }}>
-          <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '8px', textTransform: 'uppercase' }}>Current Step</p>
-          <p style={{ fontSize: '14px', fontWeight: '500' }}>{project.currentStage} Upload & Analysis</p>
-          <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>Action required to proceed.</p>
-        </div>
 
-        <div style={{ borderLeft: '1px solid var(--border-color)', paddingLeft: '2rem' }}>
-          <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>Next Step</p>
-          <p style={{ fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)' }}>{nextStep}</p>
-          <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', marginTop: '4px' }}>Complete the current step to unlock this phase</p>
-        </div>
+            <div className="glass-panel" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '2rem', padding: '1.5rem', marginBottom: '2rem' }}>
+              <div>
+                <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '8px', textTransform: 'uppercase' }}>Overall Progress</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '50%', border: '2px solid var(--cyan-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' }}>{effectiveProgress}%</div>
+                  <div>
+                    <p style={{ fontSize: '12px' }}>{completedCount}/4 Completed</p>
+                    <p style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
+                      {isProjectDone ? 'All project lifecycle phases completed' : 'Complete current step to unlock next'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              <div style={{ borderLeft: '1px solid var(--border-color)', paddingLeft: '2rem' }}>
+                <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '8px', textTransform: 'uppercase' }}>Current Step</p>
+                <p style={{ fontSize: '14px', fontWeight: '500' }}>
+                  {isProjectDone ? 'All Phases Completed' : `${project.currentStage} Upload & Analysis`}
+                </p>
+                <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {isProjectDone ? 'All validation checks satisfied.' : 'Action required to proceed.'}
+                </p>
+              </div>
 
-        <div style={{ borderLeft: '1px solid var(--border-color)', paddingLeft: '2rem' }}>
-          <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>Project Status</p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: project.status === 'DRAFT' ? '#555' : 'var(--cyan-primary)' }}></div>
-            <p style={{ fontSize: '14px', fontWeight: '500' }}>{project.status}</p>
-          </div>
-          <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>Last updated: {new Date(project.updatedAt).toLocaleDateString()}</p>
-        </div>
-      </div>
+              <div style={{ borderLeft: '1px solid var(--border-color)', paddingLeft: '2rem' }}>
+                <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>Next Step</p>
+                <p style={{ fontSize: '14px', fontWeight: '500', color: 'var(--text-secondary)' }}>
+                  {isProjectDone ? 'Engineering Development' : nextStep}
+                </p>
+                <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)', marginTop: '4px' }}>
+                  {isProjectDone ? 'Ready to begin engineering implementation' : 'Complete the current step to unlock this phase'}
+                </p>
+              </div>
+
+              <div style={{ borderLeft: '1px solid var(--border-color)', paddingLeft: '2rem' }}>
+                <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>Project Status</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: project.status === 'DRAFT' ? '#555' : 'var(--cyan-primary)' }}></div>
+                  <p style={{ fontSize: '14px', fontWeight: '500' }}>{project.status}</p>
+                </div>
+                <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>Last updated: {new Date(project.updatedAt).toLocaleDateString()}</p>
+              </div>
+            </div>
+          </>
+        );
+      })()}
 
       <h3 style={{ fontSize: '1.2rem', marginBottom: '1rem' }}>Project Workflow Actions</h3>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1rem', marginBottom: '3rem' }}>
         
         {/* Step 1: BRD Upload/Analysis */}
-        <div className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--cyan-primary)`, background: 'rgba(0, 240, 255, 0.05)' }}>
+        <div id="workflow-step-brd" className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--cyan-primary)`, background: 'rgba(0, 240, 255, 0.05)' }}>
           <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '4px', fontWeight: 'bold' }}>01</p>
           <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>BUSINESS REQUIREMENTS DOCUMENT</h4>
           <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>Upload the BRD to begin Business Analysis.</p>
@@ -278,7 +358,7 @@ export default function ProjectWorkspace() {
                 </div>
                 {project.documents.brd.status === 'UPLOADED' && (
                   <button 
-                    onClick={() => navigate(`/projects/${id}/business-analysis`)}
+                    onClick={() => navigate(`/projects/${id}/business-analysis?start=true`)}
                     style={{ padding: '10px 20px', background: 'var(--cyan-primary)', border: 'none', color: '#000', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
                   >
                     ANALYZE BRD
@@ -341,7 +421,7 @@ export default function ProjectWorkspace() {
 
         {/* Step 2: SSA (Locked by default unless BRD is completed) */}
         {project.documents?.brd?.status === 'COMPLETED' ? (
-          <div className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--cyan-primary)`, background: 'rgba(0, 240, 255, 0.05)' }}>
+          <div id="workflow-step-ssa" className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--cyan-primary)`, background: 'rgba(0, 240, 255, 0.05)' }}>
             <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '4px', fontWeight: 'bold' }}>02</p>
             <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>SOURCE SYSTEM ANALYSIS</h4>
             <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>Upload the SSA to begin Data Modeling Intelligence.</p>
@@ -384,14 +464,22 @@ export default function ProjectWorkspace() {
                 />
                 {!uploadSSAFile ? (
                   <>
-                    <p style={{ marginBottom: '1rem', color: 'white' }}>Drag & Drop SSA<br/>or click to browse</p>
-                    <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>DOCX / XLSX</p>
-                    <button 
-                      onClick={() => ssaFileInputRef.current.click()}
-                      style={{ padding: '8px 24px', background: 'transparent', border: '1px solid var(--cyan-primary)', color: 'var(--cyan-primary)', borderRadius: '6px', cursor: 'pointer' }}
-                    >
-                      SELECT SSA
-                    </button>
+                    <p style={{ marginBottom: '1rem', color: 'white' }}>Connect Live PostgreSQL Source Database<br/>or upload SSA Document</p>
+                    <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>PostgreSQL (Read-Only) / DOCX / XLSX</p>
+                    <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+                      <button 
+                        onClick={() => navigate(`/projects/${id}/data-modeling`)}
+                        style={{ padding: '8px 20px', background: 'var(--cyan-primary)', border: 'none', color: '#000', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px' }}
+                      >
+                        CONNECT POSTGRESQL
+                      </button>
+                      <button 
+                        onClick={() => ssaFileInputRef.current.click()}
+                        style={{ padding: '8px 20px', background: 'transparent', border: '1px solid rgba(255,255,255,0.25)', color: 'white', borderRadius: '6px', cursor: 'pointer', fontSize: '13px' }}
+                      >
+                        SELECT SSA FILE
+                      </button>
+                    </div>
                     {uploadSSAError && <p style={{ color: '#ff3333', fontSize: '12px', marginTop: '1rem' }}>{uploadSSAError}</p>}
                   </>
                 ) : (
@@ -418,7 +506,7 @@ export default function ProjectWorkspace() {
             )}
           </div>
         ) : (
-          <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid transparent', background: 'rgba(255, 255, 255, 0.02)', opacity: 0.5 }}>
+          <div id="workflow-step-ssa" className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid transparent', background: 'rgba(255, 255, 255, 0.02)', opacity: 0.5 }}>
             <div>
               <p style={{ fontSize: '11px', color: 'var(--amber)', marginBottom: '4px', fontWeight: 'bold' }}>02 (LOCKED)</p>
               <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>Source System Analysis</h4>
@@ -429,7 +517,7 @@ export default function ProjectWorkspace() {
 
         {/* Step 3: STTM */}
         {project.stages.find(s => s.id === 'sttm')?.status !== 'LOCKED' ? (
-          <div className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--cyan-primary)`, background: 'rgba(0, 240, 255, 0.05)' }}>
+          <div id="workflow-step-sttm" className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--cyan-primary)`, background: 'rgba(0, 240, 255, 0.05)' }}>
             <p style={{ fontSize: '11px', color: 'var(--cyan-primary)', marginBottom: '4px', fontWeight: 'bold' }}>03</p>
             <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>SOURCE-TO-TARGET MAPPING</h4>
             <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>Upload the STTM document to begin Mapping Validation.</p>
@@ -506,7 +594,7 @@ export default function ProjectWorkspace() {
             )}
           </div>
         ) : (
-          <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid transparent', background: 'rgba(255, 255, 255, 0.02)', opacity: 0.5 }}>
+          <div id="workflow-step-sttm" className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid transparent', background: 'rgba(255, 255, 255, 0.02)', opacity: 0.5 }}>
             <div>
               <p style={{ fontSize: '11px', color: 'var(--amber)', marginBottom: '4px', fontWeight: 'bold' }}>03 (LOCKED)</p>
               <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>Source-to-Target Mapping</h4>
@@ -517,7 +605,7 @@ export default function ProjectWorkspace() {
 
         {/* Step 4: Project Readiness */}
         {project.stages.find(s => s.id === 'readiness')?.status !== 'LOCKED' ? (
-          <div className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--emerald)`, background: 'rgba(0, 255, 128, 0.05)' }}>
+          <div id="workflow-step-readiness" className="glass-panel" style={{ padding: '1.5rem', border: `1px solid var(--emerald)`, background: 'rgba(0, 255, 128, 0.05)' }}>
             <p style={{ fontSize: '11px', color: 'var(--emerald)', marginBottom: '4px', fontWeight: 'bold' }}>04</p>
             <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>PROJECT READINESS</h4>
             <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>Evaluate if the project is ready to move into development.</p>
@@ -553,7 +641,7 @@ export default function ProjectWorkspace() {
             </div>
           </div>
         ) : (
-          <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid transparent', background: 'rgba(255, 255, 255, 0.02)', opacity: 0.5 }}>
+          <div id="workflow-step-readiness" className="glass-panel" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid transparent', background: 'rgba(255, 255, 255, 0.02)', opacity: 0.5 }}>
             <div>
               <p style={{ fontSize: '11px', color: 'var(--amber)', marginBottom: '4px', fontWeight: 'bold' }}>04 (LOCKED)</p>
               <h4 style={{ fontSize: '16px', marginBottom: '4px' }}>Project Readiness</h4>

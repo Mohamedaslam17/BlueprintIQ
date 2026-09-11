@@ -1,23 +1,36 @@
-import { NavLink, useLocation } from 'react-router-dom';
-import { Home, Folder, BarChart, Database, Network, ShieldCheck, Settings, BrainCircuit } from 'lucide-react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Home, Folder, BarChart, Database, Network, ShieldCheck, BrainCircuit, LogOut } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import './Sidebar.css';
 
 export default function Sidebar() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { logout, user } = useAuth();
   
   // Extract projectId if we are inside a project route
   const pathParts = location.pathname.split('/');
   const isProjectView = pathParts[1] === 'projects' && pathParts[2];
   const projectId = isProjectView ? pathParts[2] : null;
 
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <div className="sidebar">
       <div className="sidebar-header">
-        <div className="logo-container">
-          <BrainCircuit className="logo-icon" size={28} />
+        <div className="logo-container" title="BlueprintIQ Pre-Development Intelligence">
+          <div className="logo-icon-wrap">
+            <BrainCircuit className="logo-icon" size={28} />
+          </div>
           <div className="logo-text">
             <h2>BLUEPRINTIQ</h2>
-            <span>Pre-Development Intelligence</span>
+            <div className="logo-subtitle">
+              <span>PRE-DEVELOPMENT</span>
+              <span>INTELLIGENCE</span>
+            </div>
           </div>
         </div>
       </div>
@@ -59,19 +72,31 @@ export default function Sidebar() {
             </>
           ) : (
             <>
-              <div className="nav-item disabled" style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+              <div 
+                className="nav-item disabled" 
+                title="Available after a project is selected in My Projects"
+              >
                 <BarChart size={18} />
                 <span>Business Analysis</span>
               </div>
-              <div className="nav-item disabled" style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+              <div 
+                className="nav-item disabled" 
+                title="Available after a project is selected in My Projects"
+              >
                 <Database size={18} />
                 <span>Data Modeling Review</span>
               </div>
-              <div className="nav-item disabled" style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+              <div 
+                className="nav-item disabled" 
+                title="Available after a project is selected in My Projects"
+              >
                 <Network size={18} />
                 <span>Mapping Validation</span>
               </div>
-              <div className="nav-item disabled" style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+              <div 
+                className="nav-item disabled" 
+                title="Available after a project is selected in My Projects"
+              >
                 <ShieldCheck size={18} />
                 <span>Project Readiness</span>
               </div>
@@ -81,10 +106,26 @@ export default function Sidebar() {
       </nav>
 
       <div className="sidebar-footer">
-        <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <Settings size={18} />
+        <div 
+          className="nav-item settings-btn" 
+          onClick={() => alert('BlueprintIQ System Settings & Configuration')}
+          title="BlueprintIQ System Settings & Configuration"
+        >
+          <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
           <span>Settings</span>
-        </NavLink>
+        </div>
+        <button 
+          type="button"
+          onClick={handleLogout}
+          className="nav-item logout-btn"
+          title={user?.email ? `Signed in as ${user.email}` : 'Sign out'}
+        >
+          <LogOut size={18} color="#ef4444" />
+          <span>Sign Out</span>
+        </button>
       </div>
     </div>
   );

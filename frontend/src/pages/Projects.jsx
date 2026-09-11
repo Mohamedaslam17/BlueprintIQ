@@ -17,7 +17,7 @@ export default function Projects() {
       <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
         <Link to="/projects/1" style={{ textDecoration: 'none' }}>
           <div className="glass-panel" style={{ width: '300px', padding: '20px', cursor: 'pointer', transition: 'all 0.2s ease' }}>
-            <h3 style={{ color: 'white', marginBottom: '10px' }}>Star Air Revenue Platform</h3>
+            <h3 style={{ color: 'white', marginBottom: '10px' }}>Enterprise Data Platform</h3>
             <span style={{ fontSize: '12px', background: 'rgba(255,255,255,0.1)', padding: '4px 8px', borderRadius: '4px', color: '#ccc' }}>DRAFT</span>
             <div style={{ marginTop: '20px', height: '4px', background: 'rgba(255,255,255,0.1)', borderRadius: '2px', overflow: 'hidden' }}>
               <div style={{ width: '25%', height: '100%', background: 'var(--cyan-primary)' }}></div>

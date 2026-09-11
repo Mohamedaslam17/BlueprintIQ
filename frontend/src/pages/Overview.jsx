@@ -1,59 +1,119 @@
-import React from 'react';
+import React, { useRef, useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import HeroScene from '../three/HeroScene';
+import OverviewLifecycleSection from '../components/OverviewLifecycleSection';
+import { ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
+import './Overview.css';
 
 export default function Overview() {
+  const navigate = useNavigate();
+  const pageContainerRef = useRef(null);
+  const contentRef = useRef(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  // Scroll listener for back-to-top button
+  useEffect(() => {
+    const container = pageContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      setShowScrollTop(container.scrollTop > 350);
+    };
+
+    container.addEventListener('scroll', handleScroll);
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToContent = () => {
+    contentRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const scrollToTop = () => {
+    pageContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
+    <div className="overview-page-wrapper" ref={pageContainerRef}>
       
-      {/* 3D Scene Area (Takes up majority of the screen ~ 75%) */}
-      <div style={{ flex: '1 1 75%', position: 'relative' }}>
-        
-        {/* Floating Header removed as requested */}
-
-        
-        <HeroScene />
-      </div>
-
-      {/* Information Indicators (Bottom ~25%) */}
-      <div style={{ flex: '0 0 auto', padding: '1.5rem 2.5rem 2.5rem', background: 'linear-gradient(to top, var(--bg-deep) 40%, transparent)' }}>
-        
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '2rem' }}>
-          
-          {/* Artifacts */}
-          <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid rgba(0, 240, 255, 0.15)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
-              <div style={{ width: '8px', height: '8px', background: 'var(--cyan-primary)', borderRadius: '50%', boxShadow: '0 0 10px var(--cyan-primary)' }}></div>
-              <h3 style={{ fontSize: '12px', letterSpacing: '1.5px', color: 'var(--text-secondary)', margin: 0 }}>PROJECT ARTIFACTS</h3>
-            </div>
-            <p style={{ fontSize: '14px', fontWeight: '500', color: 'white', letterSpacing: '0.5px' }}>
-              BRD &bull; SSA &bull; STTM
-            </p>
-          </div>
-
-          {/* Intelligence */}
-          <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid rgba(0, 255, 136, 0.15)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
-              <div style={{ width: '8px', height: '8px', background: 'var(--emerald)', borderRadius: '50%', boxShadow: '0 0 10px var(--emerald)' }}></div>
-              <h3 style={{ fontSize: '12px', letterSpacing: '1.5px', color: 'var(--text-secondary)', margin: 0 }}>INTELLIGENCE REVIEWS</h3>
-            </div>
-            <p style={{ fontSize: '14px', fontWeight: '500', color: 'white', letterSpacing: '0.5px' }}>
-              Business &bull; Modeling &bull; Mapping
-            </p>
-          </div>
-
-          {/* Outcome */}
-          <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid rgba(255, 170, 0, 0.15)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
-              <div style={{ width: '8px', height: '8px', background: 'var(--amber)', borderRadius: '50%', boxShadow: '0 0 10px var(--amber)' }}></div>
-              <h3 style={{ fontSize: '12px', letterSpacing: '1.5px', color: 'var(--text-secondary)', margin: 0 }}>FINAL OUTCOME</h3>
-            </div>
-            <p style={{ fontSize: '14px', fontWeight: '500', color: 'white', letterSpacing: '0.5px' }}>
-              Project Readiness Report
-            </p>
-          </div>
-
+      {/* --------------------------------------------------------------------
+          SECTION 1: FIRST VIEWPORT (FULLSCREEN 3D BLUEPRINTIQ HERO)
+          -------------------------------------------------------------------- */}
+      <section className="overview-hero-section">
+        <div className="hero-canvas-container">
+          <HeroScene />
         </div>
-      </div>
+
+        {/* Bottom Scroll Cue Indicator */}
+        <div 
+          className="hero-scroll-cue" 
+          onClick={scrollToContent} 
+          title="Scroll down to explore architecture"
+        >
+          <div className="scroll-pill-inner">
+            <div className="scroll-mouse-icon">
+              <div className="mouse-wheel-dot" />
+            </div>
+            <span className="scroll-cue-text">SCROLL TO EXPLORE</span>
+            <ChevronDown size={15} className="scroll-chevron-anim" />
+          </div>
+        </div>
+      </section>
+
+      {/* --------------------------------------------------------------------
+          SECTION 2: SYSTEM ARCHITECTURE & LIFECYCLE
+          -------------------------------------------------------------------- */}
+      <section className="overview-explanation-section" ref={contentRef}>
+        <div className="section-header-wrap">
+          <span className="section-eyebrow">SYSTEM ARCHITECTURE & LIFECYCLE</span>
+          <h2 className="section-title">The BlueprintIQ Validation Pipeline</h2>
+          <p className="section-desc">
+            BlueprintIQ automates pre-development evidence assessment across requirements, source systems, data models, and mappings before writing ETL code.
+          </p>
+        </div>
+
+        {/* Three-Part Interactive Pipeline Overview with Hover Boxes */}
+        <OverviewLifecycleSection />
+      </section>
+
+      {/* --------------------------------------------------------------------
+          SECTION 3: CORE OPERATING PRINCIPLE & PROJECT ACTION
+          -------------------------------------------------------------------- */}
+      <section className="overview-principles-section">
+        <div className="principle-banner-box">
+          <div className="principle-eyebrow">CORE OPERATING PRINCIPLE</div>
+          <h3 className="principle-quote">
+            &ldquo;AI recommends, users decide, and BlueprintIQ validates.&rdquo;
+          </h3>
+          <div className="principle-accent-line" />
+
+          {/* Direct Call to Action Button */}
+          <div className="cta-action-wrap">
+            <p className="cta-prompt-question">
+              Ready to start building and validating your project?
+            </p>
+            <button 
+              className="btn-start-building"
+              onClick={() => navigate('/projects')}
+              title="Go to Projects"
+            >
+              <span>Start Building Project</span>
+              <ArrowRight size={18} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* --------------------------------------------------------------------
+          FLOATING SCROLL-UP BUTTON
+          -------------------------------------------------------------------- */}
+      <button 
+        className={`btn-scroll-to-top ${showScrollTop ? 'visible' : ''}`}
+        onClick={scrollToTop}
+        title="Scroll to Top"
+        aria-label="Scroll to top"
+      >
+        <ChevronUp size={20} className="scroll-up-icon" />
+      </button>
 
     </div>
   );
