@@ -110,15 +110,29 @@ class DBArtifactVersion(Base):
 class DBAnalysisRun(Base):
     __tablename__ = "analysis_runs"
     
-    id = Column(String, primary_key=True, index=True)
+    id = Column(String, primary_key=True, index=True) # run_id
     project_id = Column(String, index=True, nullable=False)
-    phase = Column(String, nullable=False) # BUSINESS_ANALYSIS | DATA_MODEL_REVIEW | MAPPING_VALIDATION | PROJECT_READINESS
-    artifact_version_id = Column(String, nullable=True)
-    provider = Column(String, default="DETERMINISTIC") # DETERMINISTIC | LLM
-    status = Column(String, default="RUNNING") # RUNNING | COMPLETED | FAILED
+    source_connection_id = Column(String, nullable=True)
+    schema_name = Column(String, nullable=True)
+    status = Column(String, default="QUEUED") # QUEUED | RUNNING | READY_FOR_EXECUTION | COMPLETED | FAILED | PARTIAL | CANCELLED
     started_at = Column(String, default=get_utc_now)
     completed_at = Column(String, nullable=True)
+    engine_version = Column(String, default="1.0.0")
     error_message = Column(Text, nullable=True)
+    created_at = Column(String, default=get_utc_now)
+
+    # Architectural compatibility fields
+    phase = Column(String, default="SOURCE_SYSTEM_ANALYSIS") # BUSINESS_ANALYSIS | DATA_MODEL_REVIEW | MAPPING_VALIDATION | PROJECT_READINESS | SOURCE_SYSTEM_ANALYSIS
+    artifact_version_id = Column(String, nullable=True)
+    provider = Column(String, default="DETERMINISTIC") # DETERMINISTIC | LLM
+
+    @property
+    def run_id(self) -> str:
+        return self.id
+
+    @run_id.setter
+    def run_id(self, value: str):
+        self.id = value
 
 class DBAnalysisResult(Base):
     __tablename__ = "analysis_results"
@@ -129,6 +143,34 @@ class DBAnalysisResult(Base):
     phase = Column(String, nullable=False)
     result_json = Column(JSON, nullable=False)
     created_at = Column(String, default=get_utc_now)
+
+class DBQueryExecution(Base):
+    __tablename__ = "query_executions"
+    
+    id = Column(String, primary_key=True, index=True) # query_execution_id
+    run_id = Column(String, index=True, nullable=False)
+    project_id = Column(String, index=True, nullable=False)
+    execution_order = Column(Integer, nullable=False, default=1)
+    query_type = Column(String, nullable=False) # e.g. '01. SCHEMA DISCOVERY', '02. TABLE DISCOVERY', etc.
+    schema_name = Column(String, nullable=False)
+    table_name = Column(String, nullable=True)
+    sql_text = Column(Text, nullable=False) # exact executed SQL statement
+    status = Column(String, default="QUEUED") # QUEUED | RUNNING | COMPLETED | FAILED
+    started_at = Column(String, nullable=True)
+    completed_at = Column(String, nullable=True)
+    duration_ms = Column(Float, nullable=True)
+    rows_returned = Column(Integer, nullable=True)
+    result_preview_json = Column(JSON, nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(String, default=get_utc_now)
+
+    @property
+    def query_execution_id(self) -> str:
+        return self.id
+
+    @query_execution_id.setter
+    def query_execution_id(self, value: str):
+        self.id = value
 
 # ==============================================================================
 # 5. FINDINGS, EVIDENCE & CLARIFICATIONS
@@ -493,4 +535,103 @@ class DBAnalysisQuery(Base):
     result_summary_json = Column(JSON, nullable=True)
     created_at = Column(String, default=get_utc_now)
     executed_at = Column(String, nullable=True)
+
+# ==============================================================================
+# 10. PROJECT DATA REQUIREMENTS ENTITIES
+# ==============================================================================
+class DBDataRequirement(Base):
+    __tablename__ = "data_requirements"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    dr_id = Column(String, index=True, nullable=False) # Stable identifier e.g. DR-001
+    project_id = Column(String, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    business_entity = Column(String, nullable=True)
+    data_elements = Column(JSON, nullable=True) # List of required data attributes
+    concept_type = Column(String, default="ATTRIBUTE") # ATTRIBUTE | MEASURE | IDENTIFIER | EVENT | STATUS | DATE_TIME
+    is_measure = Column(Boolean, default=False)
+    is_historical = Column(Boolean, default=False)
+    historical_requirement = Column(Text, nullable=True)
+    required_grain = Column(Text, nullable=True)
+    source_grain = Column(Text, nullable=True)
+    related_requirements = Column(JSON, nullable=True) # [BR-001, FR-001, RR-001]
+    related_rules = Column(JSON, nullable=True) # [BR-Rule-001]
+    source_mapping = Column(JSON, nullable=True) # { table, column, data_type, profile_evidence }
+    source_feasibility = Column(String, default="UNKNOWN") # SUPPORTED | PARTIALLY_SUPPORTED | NOT_SUPPORTED | UNKNOWN
+    assessment_status = Column(String, default="COMPLETED") # COMPLETED | PARTIAL | INSUFFICIENT | CONFLICTING
+    evidence_classification = Column(String, default="EXPLICIT") # EXPLICIT | INFERRED | AMBIGUOUS | CONFLICTING | MISSING | INSUFFICIENT
+    provenance = Column(String, default="BRD_DERIVED") # BRD_DERIVED | USER_PROVIDED | USER_CLARIFIED
+    confidence = Column(String, default="HIGH") # HIGH | MEDIUM | LOW
+    version = Column(Integer, default=1)
+    order_index = Column(Integer, default=0)
+    created_at = Column(String, default=get_utc_now)
+    updated_at = Column(String, default=get_utc_now)
+
+class DBDataRequirementVersion(Base):
+    __tablename__ = "data_requirement_versions"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    version_id = Column(String, index=True, nullable=False)
+    dr_id = Column(String, index=True, nullable=False)
+    project_id = Column(String, index=True, nullable=False)
+    version_number = Column(Integer, nullable=False)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    business_entity = Column(String, nullable=True)
+    data_elements = Column(JSON, nullable=True)
+    concept_type = Column(String, default="ATTRIBUTE")
+    is_measure = Column(Boolean, default=False)
+    is_historical = Column(Boolean, default=False)
+    historical_requirement = Column(Text, nullable=True)
+    required_grain = Column(Text, nullable=True)
+    related_requirements = Column(JSON, nullable=True)
+    related_rules = Column(JSON, nullable=True)
+    source_mapping = Column(JSON, nullable=True)
+    source_feasibility = Column(String, default="UNKNOWN")
+    assessment_status = Column(String, default="COMPLETED")
+    evidence_classification = Column(String, default="EXPLICIT")
+    provenance = Column(String, default="BRD_DERIVED")
+    change_reason = Column(Text, nullable=True)
+    clarification_id = Column(String, nullable=True)
+    actor = Column(String, default="Lead Business Analyst")
+    downstream_impact = Column(JSON, nullable=True)
+    created_at = Column(String, default=get_utc_now)
+
+class DBDataRequirementFinding(Base):
+    __tablename__ = "data_requirement_findings"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    finding_id = Column(String, index=True, nullable=False)
+    project_id = Column(String, index=True, nullable=False)
+    dr_id = Column(String, index=True, nullable=True)
+    related_requirements = Column(JSON, nullable=True) # [BR-001, FR-001, etc.]
+    finding_type = Column(String, nullable=False) # UNCLEAR_ELEMENT | MISSING_ENTITY | UNDEFINED_MEASURE | UNCLEAR_GRAIN | UNSPECIFIED_HISTORY | SOURCE_LIMITATION | INFERRED_REQUIREMENT | CONFLICTING_DATA
+    severity = Column(String, default="MEDIUM") # HIGH | MEDIUM | LOW
+    finding_statement = Column(Text, nullable=False)
+    evidence_classification = Column(String, default="AMBIGUOUS") # AMBIGUOUS | CONFLICTING | MISSING | INSUFFICIENT | INFERRED
+    source_feasibility = Column(String, default="UNKNOWN")
+    clarification_question = Column(Text, nullable=True)
+    recommended_interpretation = Column(Text, nullable=True)
+    status = Column(String, default="DETECTED") # DETECTED | CLARIFICATION_REQUIRED | UNDER_REVIEW | APPROVED | REJECTED | SUPERSEDED | CHANGED
+    created_at = Column(String, default=get_utc_now)
+    updated_at = Column(String, default=get_utc_now)
+
+class DBDataRequirementDecision(Base):
+    __tablename__ = "data_requirement_decisions"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    decision_id = Column(String, index=True, nullable=False)
+    finding_id = Column(String, index=True, nullable=False)
+    project_id = Column(String, index=True, nullable=False)
+    dr_id = Column(String, index=True, nullable=True)
+    user_clarification = Column(Text, nullable=False)
+    interpreted_decision = Column(Text, nullable=False)
+    decision_type = Column(String, default="CORRECTION") # CORRECTION | CHANGE | ACCEPT_RECOMMENDATION | REJECT
+    status = Column(String, default="APPROVED") # PENDING_REVIEW | APPROVED | REJECTED | SUPERSEDED
+    actor = Column(String, default="User / Business Lead")
+    downstream_impact = Column(JSON, nullable=True) # { ssa: true, dmr: true, sttm: true, readiness: true }
+    version = Column(Integer, default=1)
+    created_at = Column(String, default=get_utc_now)
+
 

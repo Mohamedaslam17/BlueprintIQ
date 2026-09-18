@@ -206,13 +206,8 @@ class DMRContextIngestionService:
             # -----------------------------------------------------------------
             ssa_phase = db.query(DBProjectPhase).filter(
                 DBProjectPhase.project_id == project_id,
-                DBProjectPhase.phase_name == "SOURCE_SYSTEM_ANALYSIS"
+                DBProjectPhase.phase_name.in_(["SOURCE_SYSTEM_ANALYSIS", "DATA_MODEL_REVIEW"])
             ).first()
-            if not ssa_phase:
-                ssa_phase = db.query(DBProjectPhase).filter(
-                    DBProjectPhase.project_id == project_id,
-                    DBProjectPhase.phase_name == "DATA_MODEL_REVIEW"
-                ).first()
 
             # Query DBFinalContext explicitly with context_type = VALIDATED_SOURCE_CONTEXT
             ssa_ctx_record = db.query(DBFinalContext).filter(
@@ -222,8 +217,44 @@ class DMRContextIngestionService:
                 DBFinalContext.is_active == True
             ).first()
 
+            source_context_data = {}
+            ssa_version = 1
+
+            if ssa_ctx_record and ssa_ctx_record.context_data:
+                source_context_data = ssa_ctx_record.context_data
+                ssa_version = ssa_ctx_record.version or 1
+            elif ssa_phase and ssa_phase.approved_context and ssa_phase.approved_context.get("tables"):
+                source_context_data = ssa_phase.approved_context
+                ssa_version = ssa_phase.current_version or 1
+            else:
+                # Check DBAnalysisResult for SSA
+                ssa_res = db.query(DBAnalysisResult).filter(
+                    DBAnalysisResult.project_id == project_id,
+                    DBAnalysisResult.phase == "SOURCE_SYSTEM_ANALYSIS"
+                ).order_by(DBAnalysisResult.created_at.desc()).first()
+                if ssa_res and ssa_res.result_json and ssa_res.result_json.get("tables"):
+                    source_context_data = ssa_res.result_json
+
+            # If source_context_data does not contain tables, extract directly from uploaded SSA document
+            if not source_context_data.get("tables"):
+                ssa_doc = getattr(project.documents, "ssa", None) if hasattr(project, "documents") else None
+                if ssa_doc:
+                    file_path = getattr(ssa_doc, "filePath", None) or (ssa_doc.get("filePath") if isinstance(ssa_doc, dict) else None)
+                    file_name = getattr(ssa_doc, "fileName", None) or (ssa_doc.get("fileName") if isinstance(ssa_doc, dict) else "SSA.xlsx")
+                    if file_path:
+                        from services.storage_service import storage_service
+                        from services.data_model_review.ssa_extractor import SSAExtractor
+                        try:
+                            file_bytes = storage_service.download_file_bytes(file_path)
+                            extractor = SSAExtractor(file_bytes, filename=file_name)
+                            extracted = extractor.extract()
+                            if extracted and extracted.get("tables"):
+                                source_context_data = extracted
+                        except Exception as ex:
+                            logger.warning(f"Could not extract uploaded SSA document: {ex}")
+
             if require_approved:
-                if not ssa_phase and not ssa_ctx_record:
+                if not ssa_phase and not ssa_ctx_record and not source_context_data.get("tables"):
                     raise ValueError(
                         f"Source System Analysis phase record not found for project '{project_id}'. "
                         "SSA discovery must be executed and approved before Data Model Review."
@@ -233,32 +264,15 @@ class DMRContextIngestionService:
                         f"Source System Analysis for project '{project_id}' has pending table-level ambiguity decisions. "
                         "All required decisions must be resolved and approved before Data Model Review."
                     )
-                if ssa_phase and ssa_phase.status not in ["COMPLETED", "APPROVED", "READY_FOR_APPROVAL"] and not ssa_phase.is_locked and not ssa_ctx_record:
+                if ssa_phase and ssa_phase.status not in ["COMPLETED", "APPROVED", "READY_FOR_APPROVAL"] and not ssa_phase.is_locked and not ssa_ctx_record and not source_context_data.get("tables"):
                     raise ValueError(
                         f"Source System Analysis context for project '{project_id}' is in '{ssa_phase.status}' status. "
                         "SSA must be approved and locked before Data Model Review."
                     )
-
-            source_context_data = {}
-            ssa_version = 1
-            if ssa_ctx_record and ssa_ctx_record.context_data:
-                source_context_data = ssa_ctx_record.context_data
-                ssa_version = ssa_ctx_record.version or 1
-            elif ssa_phase and ssa_phase.approved_context:
-                source_context_data = ssa_phase.approved_context
-                ssa_version = ssa_phase.current_version or 1
-            else:
-                # Check DBAnalysisResult
-                ssa_res = db.query(DBAnalysisResult).filter(
-                    DBAnalysisResult.project_id == project_id,
-                    DBAnalysisResult.phase == "DATA_MODEL_REVIEW"
-                ).order_by(DBAnalysisResult.created_at.desc()).first()
-                if ssa_res and ssa_res.result_json:
-                    source_context_data = ssa_res.result_json
-                elif require_approved:
+                if not ssa_ctx_record and not source_context_data.get("tables"):
                     raise ValueError(
                         f"Final Validated Source Context not found in Project A for project '{project_id}'. "
-                        "Ensure SSA discovery and profiling have been executed."
+                        "Ensure SSA discovery and profiling have been executed or an SSA document is uploaded."
                     )
 
             # -----------------------------------------------------------------

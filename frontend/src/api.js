@@ -1,5 +1,10 @@
-const API_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
+const rawBase =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:8000/api";
+
+const cleanBase = rawBase.replace(/\/+$/, "");
+const API_URL = cleanBase.endsWith("/api") ? cleanBase : `${cleanBase}/api`;
 
 export async function fetchProjects() {
   const response = await fetch(`${API_URL}/projects`);
@@ -267,6 +272,15 @@ export async function analyzeSSA(projectId) {
   return response.json();
 }
 
+export async function fetchDataModelReview(projectId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-model-review`);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to fetch Data Model Review');
+  }
+  return response.json();
+}
+
 export async function uploadSTTM(projectId, file) {
   const formData = new FormData();
   formData.append('file', file);
@@ -310,13 +324,29 @@ export async function analyzeProjectReadiness(projectId) {
 // -----------------------------------------------------------------------------
 // SOURCE SYSTEM ANALYSIS (SSA) - POSTGRESQL CONNECTIVITY & DISCOVERY
 // -----------------------------------------------------------------------------
-export async function testSourceConnection(projectId, connectionConfig) {
+export async function connectSourceDatabase(projectId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/source/connect`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({}),
+  });
+  
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || data.message || 'Failed to connect to configured source database');
+  }
+  return data;
+}
+
+export async function testSourceConnection(projectId, connectionConfig = {}) {
   const response = await fetch(`${API_URL}/projects/${projectId}/source/test-connection`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(connectionConfig),
+    body: JSON.stringify(connectionConfig || {}),
   });
   
   const data = await response.json().catch(() => ({}));
@@ -326,11 +356,11 @@ export async function testSourceConnection(projectId, connectionConfig) {
   return data;
 }
 
-export async function fetchSourceSchemas(projectId, connection) {
+export async function fetchSourceSchemas(projectId, connection = null) {
   const response = await fetch(`${API_URL}/projects/${projectId}/source/schemas`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ connection }),
+    body: JSON.stringify(connection ? { connection } : {}),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -343,13 +373,49 @@ export async function fetchSourceTables(projectId, payload) {
   const response = await fetch(`${API_URL}/projects/${projectId}/source/tables`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(payload || {}),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.detail || 'Failed to discover schema tables');
   }
   return data;
+}
+
+export async function startSourceSystemAnalysis(projectId, payload) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/source/start-analysis`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || 'Failed to start Source System Analysis');
+  }
+  return data;
+}
+
+
+export async function executeSourceAnalysisRun(projectId, runId, payload) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/source/analysis-runs/${runId}/execute`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.detail || 'Failed to execute Source System Analysis queries');
+  }
+  return data;
+}
+
+export async function fetchAnalysisRunExecutions(projectId, runId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/source/analysis-runs/${runId}/executions`);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to fetch analysis run query executions');
+  }
+  return response.json();
 }
 
 export async function generateSourceAnalysisPlan(projectId, payload) {
@@ -604,4 +670,112 @@ export async function fetchDMRGovernanceState(projectId) {
   }
   return response.json();
 }
+
+// ==============================================================================
+// 10. PROJECT DATA REQUIREMENTS API CLIENT
+// ==============================================================================
+export async function analyzeDataRequirements(projectId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to analyze Data Requirements');
+  }
+  return response.json();
+}
+
+export async function fetchDataRequirements(projectId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements`);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to fetch Data Requirements');
+  }
+  return response.json();
+}
+
+export async function createCustomDataRequirement(projectId, payload) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/custom`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to create custom Data Requirement');
+  }
+  return response.json();
+}
+
+export async function interpretDataRequirementClarification(projectId, findingId, payload) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/clarifications/${findingId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to interpret clarification');
+  }
+  return response.json();
+}
+
+export async function approveDataRequirementDecision(projectId, findingId, payload) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/decisions/${findingId}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to approve decision');
+  }
+  return response.json();
+}
+
+export async function rejectDataRequirementDecision(projectId, findingId, payload) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/decisions/${findingId}/reject`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to reject decision');
+  }
+  return response.json();
+}
+
+export async function fetchDataRequirementsReadiness(projectId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/readiness`);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to fetch Data Requirements readiness');
+  }
+  return response.json();
+}
+
+export async function approveAndLockDataRequirements(projectId, payload = {}) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/approve-and-lock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to lock Data Requirements phase');
+  }
+  return response.json();
+}
+
+export async function fetchFinalDataRequirementsContext(projectId) {
+  const response = await fetch(`${API_URL}/projects/${projectId}/data-requirements/final-context`);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to fetch Final Data Requirements Context');
+  }
+  return response.json();
+}
+
 

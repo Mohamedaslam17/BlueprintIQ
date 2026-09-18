@@ -33,13 +33,20 @@ from models.source_connection import (
     SourceConnectionConfig, SourceTestResponse, SourceDiscoveryRequest,
     SourceSchemasRequest, SourceSchemasResponse, SourceTablesRequest,
     SourceTablesResponse, AnalysisPlanRequest, AnalysisPlanResponse,
-    ExecuteAnalysisRequest, AnalysisQueryModel
+    ExecuteAnalysisRequest, AnalysisQueryModel,
+    StartAnalysisRunRequest, StartAnalysisRunResponse,
+    ExecuteAnalysisRunRequest, ExecuteAnalysisRunResponse, AnalysisRunExecutionsResponse,
+    SourceConnectResponse, get_preconfigured_source_config
 )
 from services.data_model_review.ssa_discovery_service import (
     test_source_connection, discover_and_profile_source, get_source_discovery,
     record_table_decision, approve_source_analysis,
     discover_source_schemas, discover_source_tables, generate_analysis_plan,
-    get_source_analysis_queries, execute_analysis_plan
+    get_source_analysis_queries, execute_analysis_plan,
+    start_source_system_analysis
+)
+from services.data_model_review.ssa_execution_service import (
+    execute_source_system_analysis_run, get_analysis_run_executions
 )
 
 router = APIRouter()
@@ -684,25 +691,79 @@ def get_data_model_governance_state_route(project_id: str):
 # -----------------------------------------------------------------------------
 # 4.1 SOURCE SYSTEM ANALYSIS (SSA) - POSTGRESQL CONNECTIVITY & DISCOVERY
 # -----------------------------------------------------------------------------
+@router.post("/{project_id}/source/connect", response_model=SourceConnectResponse)
+def connect_preconfigured_source_route(project_id: str, request: Optional[SourceSchemasRequest] = None):
+    """
+    Connects to the preconfigured external customer PostgreSQL source database in read-only mode,
+    tests live connectivity, and discovers available schemas automatically.
+    The source database credentials remain server-side and are NEVER exposed to the frontend.
+    """
+    config = (request.connection if request and request.connection else None) or get_preconfigured_source_config()
+    try:
+        # 1. Test source database connectivity
+        test_res = test_source_connection(config, project_id=project_id)
+        if not test_res.get("connected"):
+            return SourceConnectResponse(
+                connected=False,
+                database_type="PostgreSQL",
+                database_name=config.database or "postgres",
+                status="FAILED",
+                schemas=[],
+                message=test_res.get("message", "Source connection failed. BlueprintIQ could not establish a connection to the configured source database.")
+            )
+
+        # 2. Discover available user schemas from database catalog
+        schema_res = discover_source_schemas(config, project_id=project_id)
+        if isinstance(schema_res, dict):
+            schemas = schema_res.get("schemas", ["public"])
+        elif hasattr(schema_res, "schemas"):
+            schemas = schema_res.schemas
+        else:
+            schemas = ["public"]
+
+        return SourceConnectResponse(
+            connected=True,
+            database_type="PostgreSQL",
+            database_name=config.database or "postgres",
+            status="CONNECTED",
+            schemas=schemas,
+            message="Connected to configured source database successfully."
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Error connecting to source database for project {project_id}: {e}")
+        return SourceConnectResponse(
+            connected=False,
+            database_type="PostgreSQL",
+            database_name=config.database or "postgres",
+            status="FAILED",
+            schemas=[],
+            message=f"Source connection failed: {str(e)}"
+        )
+
 @router.post("/{project_id}/source/test-connection", response_model=SourceTestResponse)
-def test_source_connection_route(project_id: str, config: SourceConnectionConfig):
+def test_source_connection_route(project_id: str, config: Optional[SourceConnectionConfig] = None):
     """
     Tests live connectivity to an external customer PostgreSQL source database in read-only mode.
+    Defaults to server-side preconfigured source configuration if not provided.
     Never exposes passwords or sensitive credentials.
     """
+    resolved_config = config or get_preconfigured_source_config()
     try:
-        res = test_source_connection(config, project_id=project_id)
+        res = test_source_connection(resolved_config, project_id=project_id)
         return res
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
 
 @router.post("/{project_id}/source/schemas", response_model=SourceSchemasResponse)
-def discover_source_schemas_route(project_id: str, request: SourceSchemasRequest):
+def discover_source_schemas_route(project_id: str, request: Optional[SourceSchemasRequest] = None):
     """
     Retrieves available user schemas from the external PostgreSQL source database in read-only mode.
     """
+    resolved_config = (request.connection if request and request.connection else None) or get_preconfigured_source_config()
     try:
-        res = discover_source_schemas(request.connection, project_id=project_id)
+        res = discover_source_schemas(resolved_config, project_id=project_id)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Schema discovery failed: {str(e)}")
@@ -712,11 +773,98 @@ def discover_source_tables_route(project_id: str, request: SourceTablesRequest):
     """
     Retrieves tables and views available within the specified schema for user selection.
     """
+    resolved_config = request.connection or get_preconfigured_source_config()
     try:
-        res = discover_source_tables(request.connection, schema_name=request.schema_name, project_id=project_id)
+        res = discover_source_tables(resolved_config, schema_name=request.schema_name or "public", project_id=project_id)
         return res
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Table discovery failed: {str(e)}")
+
+@router.post("/{project_id}/source/start-analysis", response_model=StartAnalysisRunResponse)
+def start_source_system_analysis_route(project_id: str, request: StartAnalysisRunRequest):
+    """
+    PHASE 1: Start Source System Analysis Run Foundation.
+    Validates project authorization, source connection, schema, and selected tables existence,
+    creates AnalysisRun lifecycle record, verifies live source objects, and sets status to READY_FOR_EXECUTION.
+    """
+    resolved_config = request.connection or get_preconfigured_source_config()
+    try:
+        res = start_source_system_analysis(
+            project_id=project_id,
+            config=resolved_config,
+            schema_name=request.schema_name or "public",
+            selected_tables=request.selected_tables
+        )
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re:
+        raise HTTPException(status_code=400, detail=str(re))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to start Source System Analysis run: {str(e)}")
+
+
+@router.get("/{project_id}/source/analysis-runs/{run_id}")
+def get_source_analysis_run_route(project_id: str, run_id: str):
+    """
+    Retrieves the execution status and lifecycle details for a specific Source System Analysis run.
+    """
+    with SessionLocal() as db:
+        run = db.query(DBAnalysisRun).filter(
+            DBAnalysisRun.project_id == project_id,
+            DBAnalysisRun.id == run_id
+        ).first()
+        if not run:
+            raise HTTPException(status_code=404, detail=f"Analysis run '{run_id}' not found for project '{project_id}'.")
+        return {
+            "run_id": run.id,
+            "project_id": run.project_id,
+            "source_connection_id": run.source_connection_id,
+            "schema_name": run.schema_name,
+            "status": run.status,
+            "started_at": run.started_at,
+            "completed_at": run.completed_at,
+            "engine_version": run.engine_version,
+            "error_message": run.error_message,
+            "created_at": run.created_at
+        }
+
+@router.post("/{project_id}/source/analysis-runs/{run_id}/execute", response_model=ExecuteAnalysisRunResponse)
+def execute_source_analysis_run_route(project_id: str, run_id: str, request: ExecuteAnalysisRunRequest):
+    """
+    PHASE 2: Executes real SSA SQL queries against customer's separate Source System Analysis PostgreSQL DB.
+    Records every executed SQL statement into persistent QueryExecution platform records, measuring duration,
+    rows returned, result preview, and status (COMPLETED, PARTIAL, FAILED).
+    """
+    resolved_config = request.connection or get_preconfigured_source_config()
+    try:
+        res = execute_source_system_analysis_run(
+            project_id=project_id,
+            run_id=run_id,
+            config=resolved_config,
+            schema_name=request.schema_name or "public",
+            selected_tables=request.selected_tables
+        )
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re:
+        raise HTTPException(status_code=400, detail=str(re))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"SSA Query execution failed: {str(e)}")
+
+@router.get("/{project_id}/source/analysis-runs/{run_id}/executions", response_model=AnalysisRunExecutionsResponse)
+def get_source_analysis_run_executions_route(project_id: str, run_id: str):
+    """
+    Retrieves all executed SQL queries, timing, status, and result previews for a specific Source System Analysis run.
+    """
+    try:
+        res = get_analysis_run_executions(project_id=project_id, run_id=run_id)
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve analysis run executions: {str(e)}")
 
 @router.post("/{project_id}/source/analysis-plan", response_model=AnalysisPlanResponse)
 def generate_source_analysis_plan_route(project_id: str, request: AnalysisPlanRequest):
@@ -724,11 +872,12 @@ def generate_source_analysis_plan_route(project_id: str, request: AnalysisPlanRe
     Generates an explicit Analysis Plan containing all read-only SQL queries required
     for canonical column profiling and table-level SSA, and persists them into the DBAnalysisQuery workspace.
     """
+    resolved_config = request.connection or get_preconfigured_source_config()
     try:
         res = generate_analysis_plan(
             project_id=project_id,
-            config=request.connection,
-            schema_name=request.schema_name,
+            config=resolved_config,
+            schema_name=request.schema_name or "public",
             selected_tables=request.selected_tables,
             sample_limit=request.sample_limit or 1000
         )
@@ -755,11 +904,12 @@ def execute_source_analysis_route(project_id: str, request: ExecuteAnalysisReque
     Executes the Analysis Plan queries through the read-only PostgreSQL source adapter.
     Enforces completeness gate and persists actual query evidence and SSA results.
     """
+    resolved_config = request.connection or get_preconfigured_source_config()
     try:
         res = execute_analysis_plan(
             project_id=project_id,
-            config=request.connection,
-            schema_name=request.schema_name,
+            config=resolved_config,
+            schema_name=request.schema_name or "public",
             selected_tables=request.selected_tables,
             sample_limit=request.sample_limit or 1000,
             plan_id=request.plan_id
@@ -779,10 +929,11 @@ def discover_source_route(project_id: str, request: SourceDiscoveryRequest):
     executes bounded data profiling, evaluates findings against SSA Knowledge Base standards,
     and persists all results scoped strictly to project_id.
     """
+    resolved_config = request.connection or get_preconfigured_source_config()
     try:
         res = discover_and_profile_source(
             project_id=project_id,
-            config=request.connection,
+            config=resolved_config,
             selected_schemas=request.selected_schemas,
             sample_limit=request.sample_limit or 1000
         )
@@ -793,6 +944,7 @@ def discover_source_route(project_id: str, request: SourceDiscoveryRequest):
         raise HTTPException(status_code=502, detail=str(re))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"SSA Discovery failed: {str(e)}")
+
 
 @router.get("/{project_id}/source/metadata")
 def get_source_metadata_route(project_id: str):
@@ -1179,3 +1331,163 @@ def get_project_audit_events(project_id: str):
             }
             for e in events
         ]
+
+# -----------------------------------------------------------------------------
+# 11. PROJECT DATA REQUIREMENTS WORKSPACE & LIFECYCLE
+# -----------------------------------------------------------------------------
+from services.data_requirements.service import DataRequirementsService
+
+@router.post("/{project_id}/data-requirements/analyze")
+def analyze_project_data_requirements(project_id: str):
+    """
+    Dynamically generates or refreshes Project Data Requirements from validated requirements,
+    business rules, SSA source context, and data profiles.
+    """
+    with SessionLocal() as db:
+        try:
+            result = DataRequirementsService.generate_or_refresh(project_id, db)
+            return result
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to analyze Data Requirements: {str(e)}")
+
+@router.get("/{project_id}/data-requirements")
+def get_project_data_requirements(project_id: str):
+    """
+    Fetches the active Data Requirements workspace, including requirements, entities,
+    measures, events, findings, decisions, and source feasibility summaries.
+    """
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.get_workspace_data(project_id, db)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to fetch Data Requirements: {str(e)}")
+
+@router.post("/{project_id}/data-requirements/custom")
+def create_custom_data_requirement(project_id: str, payload: Dict[str, Any] = Body(...)):
+    """
+    Manually creates a user-specified Data Requirement with provenance USER_PROVIDED.
+    """
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.create_custom_requirement(project_id, payload, db)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Failed to create custom requirement: {str(e)}")
+
+@router.post("/{project_id}/data-requirements/clarifications/{finding_id}")
+def interpret_data_requirement_clarification(
+    project_id: str,
+    finding_id: str,
+    payload: Dict[str, Any] = Body(...)
+):
+    """
+    Interprets user natural-language clarification, distinguishes CORRECTION vs CHANGE,
+    and returns downstream impact analysis.
+    """
+    user_clarification = payload.get("user_clarification", "")
+    decision_type = payload.get("decision_type", "CORRECTION")
+    if not user_clarification.strip():
+        raise HTTPException(status_code=400, detail="Clarification text is required.")
+
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.interpret_clarification(
+                project_id, finding_id, user_clarification, decision_type, db
+            )
+        except ValueError as ve:
+            raise HTTPException(status_code=404, detail=str(ve))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Interpretation failed: {str(e)}")
+
+@router.post("/{project_id}/data-requirements/decisions/{finding_id}/approve")
+def approve_data_requirement_decision(
+    project_id: str,
+    finding_id: str,
+    payload: Dict[str, Any] = Body(...)
+):
+    """
+    Approves and codifies a Data Requirement decision, incrementing the requirement version.
+    """
+    decision_type = payload.get("decision_type", "CORRECTION")
+    user_clarification = payload.get("user_clarification", "")
+    interpreted_decision = payload.get("interpreted_decision", "")
+    actor = payload.get("actor", "Lead Business Analyst")
+
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.approve_decision(
+                project_id=project_id,
+                finding_id=finding_id,
+                decision_type=decision_type,
+                user_clarification=user_clarification,
+                interpreted_decision=interpreted_decision,
+                actor=actor,
+                db=db
+            )
+        except ValueError as ve:
+            raise HTTPException(status_code=404, detail=str(ve))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Decision approval failed: {str(e)}")
+
+@router.post("/{project_id}/data-requirements/decisions/{finding_id}/reject")
+def reject_data_requirement_decision(
+    project_id: str,
+    finding_id: str,
+    payload: Dict[str, Any] = Body(...)
+):
+    """
+    Rejects an interpretation or finding.
+    """
+    reason = payload.get("reason", "Rejected by user")
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.reject_decision(project_id, finding_id, reason, db)
+        except ValueError as ve:
+            raise HTTPException(status_code=404, detail=str(ve))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Decision rejection failed: {str(e)}")
+
+@router.get("/{project_id}/data-requirements/readiness")
+def get_data_requirements_readiness(project_id: str):
+    """
+    Evaluates phase readiness and lock eligibility.
+    """
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.evaluate_readiness(project_id, db)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Readiness check failed: {str(e)}")
+
+@router.post("/{project_id}/data-requirements/approve-and-lock")
+def approve_and_lock_data_requirements(
+    project_id: str,
+    payload: Dict[str, Any] = Body(...)
+):
+    """
+    Locks the Final Data Requirements Context upon formal user approval.
+    """
+    actor = payload.get("actor", "Lead Data Architect")
+    comment = payload.get("comment", "Final Data Requirements Context approved and locked.")
+    with SessionLocal() as db:
+        try:
+            return DataRequirementsService.approve_and_lock_context(project_id, actor, comment, db)
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=str(ve))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Locking failed: {str(e)}")
+
+@router.get("/{project_id}/data-requirements/final-context")
+def get_final_data_requirements_context(project_id: str):
+    """
+    Retrieves the locked Final Data Requirements Context for downstream modeling.
+    """
+    with SessionLocal() as db:
+        ctx = db.query(DBFinalContext).filter(
+            DBFinalContext.project_id == project_id,
+            DBFinalContext.phase_name == "DATA_REQUIREMENTS",
+            DBFinalContext.context_type == "FINAL_DATA_REQUIREMENTS_CONTEXT",
+            DBFinalContext.is_active == True
+        ).first()
+        if not ctx:
+            raise HTTPException(status_code=404, detail="Final Data Requirements Context not found or not yet locked.")
+        return ctx.context_data
+

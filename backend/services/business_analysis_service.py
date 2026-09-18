@@ -207,6 +207,8 @@ def run_business_analysis(project_id: str) -> Optional[Dict[str, Any]]:
                 {
                     "finding_id": c.get("finding_id"),
                     "requirement_no": c.get("requirement_no", ""),
+                    "related_requirements": c.get("related_requirements", [c.get("requirement_no")] if c.get("requirement_no") else []),
+                    "evidence_items": c.get("evidence_items", []),
                     "requirement_title": c.get("requirement_title", ""),
                     "decision_id": c.get("decision_id"),
                     "assessment_area": c.get("assessment_area", "General"),
@@ -218,7 +220,11 @@ def run_business_analysis(project_id: str) -> Optional[Dict[str, Any]]:
                     "confidence": "HIGH",
                     "severity": "LOW",
                     "clarification_required": True,
-                    "clarification_question": c.get("clarification_question")
+                    "clarification_question": c.get("clarification_question"),
+                    "model_impact": c.get("model_impact", "POTENTIAL_MODEL_IMPACT"),
+                    "affected_artifact": c.get("affected_artifact", "STTM / Physical Model"),
+                    "brd_sufficiency": c.get("brd_sufficiency", "INSUFFICIENT"),
+                    "why_clarification_required": c.get("why_clarification_required", "")
                 }
                 for c in analysis_data.get("clarification_required", [])
                 if c.get("finding_id")
@@ -232,6 +238,8 @@ def run_business_analysis(project_id: str) -> Optional[Dict[str, Any]]:
                 if not f_id or f_id in seen_finding_ids:
                     continue
                 seen_finding_ids.add(f_id)
+                rel_reqs = f.get("related_requirements", [f.get("requirement_no")] if f.get("requirement_no") else [])
+                ev_items = f.get("evidence_items", [])
                 existing_f = db.query(DBFinding).filter(
                     DBFinding.project_id == project_id,
                     DBFinding.finding_id == f_id
@@ -257,13 +265,33 @@ def run_business_analysis(project_id: str) -> Optional[Dict[str, Any]]:
                         clarification_required=f.get("clarification_required", False),
                         clarification_question=f.get("clarification_question"),
                         status="DETECTED",
+                        metadata_json={
+                            "related_requirements": rel_reqs,
+                            "evidence_items": ev_items,
+                            "model_impact": f.get("model_impact", "POTENTIAL_MODEL_IMPACT" if f.get("clarification_required") else "NO_DIRECT_MODEL_IMPACT"),
+                            "affected_artifact": f.get("affected_artifact", "Business Semantic Layer"),
+                            "brd_sufficiency": f.get("brd_sufficiency", "SUFFICIENT"),
+                            "why_clarification_required": f.get("why_clarification_required", "")
+                        },
                         created_at=now,
                         updated_at=now
                     )
                     db.add(db_f)
                     
-                    # Create DBEvidence record
-                    if f.get("evidence"):
+                    # Create DBEvidence records for all evidence items
+                    if ev_items:
+                        for ev_item in ev_items:
+                            db_ev = DBEvidence(
+                                project_id=project_id,
+                                finding_id=f_id,
+                                evidence_type="DOCUMENT_SECTION",
+                                source_location=ev_item.get("location", f.get("evidence_location", "BRD Document")),
+                                evidence_text=ev_item.get("text", ev_item.get("quote", f.get("evidence", ""))),
+                                classification=ev_item.get("classification", f.get("evidence_classification", "EXPLICIT")),
+                                created_at=now
+                            )
+                            db.add(db_ev)
+                    elif f.get("evidence"):
                         db_ev = DBEvidence(
                             project_id=project_id,
                             finding_id=f_id,
@@ -561,21 +589,30 @@ def get_business_analysis(project_id: str) -> Optional[Dict[str, Any]]:
         ).order_by(DBRequirement.order_index.asc(), DBRequirement.id.asc()).all()
 
         if db_requirements:
-            # Build finding map by requirement_no
+            # Build finding map by requirement_no and related_requirements
             finding_map = {}
             for f in findings:
-                req_key = (f.requirement_no or "").strip().upper()
-                if req_key:
-                    finding_map.setdefault(req_key, []).append({
-                        "finding_id": f.finding_id,
-                        "requirement_no": f.requirement_no,
-                        "finding": f.finding_text,
-                        "status": f.status,
-                        "severity": f.severity,
-                        "evidence_classification": f.evidence_classification,
-                        "evidence_location": f.evidence_location,
-                        "decision_id": f.decision_id
-                    })
+                req_keys_to_map = set()
+                if f.requirement_no:
+                    req_keys_to_map.add(f.requirement_no.strip().upper())
+                if f.metadata_json and isinstance(f.metadata_json, dict):
+                    for rel in f.metadata_json.get("related_requirements", []):
+                        if rel:
+                            req_keys_to_map.add(str(rel).strip().upper())
+                
+                f_entry = {
+                    "finding_id": f.finding_id,
+                    "requirement_no": f.requirement_no,
+                    "related_requirements": f.metadata_json.get("related_requirements", [f.requirement_no] if f.requirement_no else []) if f.metadata_json and isinstance(f.metadata_json, dict) else ([f.requirement_no] if f.requirement_no else []),
+                    "finding": f.finding_text,
+                    "status": f.status,
+                    "severity": f.severity,
+                    "evidence_classification": f.evidence_classification,
+                    "evidence_location": f.evidence_location,
+                    "decision_id": f.decision_id
+                }
+                for r_key in req_keys_to_map:
+                    finding_map.setdefault(r_key, []).append(f_entry)
 
             # Map child requirements for each parent
             all_req_objs = []
@@ -907,6 +944,18 @@ def resolve_decision(project_id: str, finding_id: str, payload: Dict[str, Any], 
         primary_req_no = req_no_hint or (findings[0].requirement_no if findings and findings[0].requirement_no else (decisions[0].requirement_no if decisions and decisions[0].requirement_no else finding_id))
         primary_dec_id = dec_id_hint or (decisions[0].decision_id if decisions and decisions[0].decision_id else (findings[0].decision_id if findings and findings[0].decision_id else f"DEC-{primary_req_no}"))
 
+        # Collect all associated requirements across findings
+        all_related_reqs = set()
+        if req_no_hint:
+            all_related_reqs.add(req_no_hint)
+        for f in findings:
+            if f.requirement_no:
+                all_related_reqs.add(f.requirement_no)
+            if f.metadata_json and isinstance(f.metadata_json, dict):
+                for rel in f.metadata_json.get("related_requirements", []):
+                    if rel:
+                        all_related_reqs.add(str(rel))
+
         if not findings:
             f_new = DBFinding(
                 finding_id=finding_id,
@@ -918,6 +967,7 @@ def resolve_decision(project_id: str, finding_id: str, payload: Dict[str, Any], 
                 finding_text=decision_text or "Resolved Decision Point",
                 status="RESOLVED" if action == "APPROVE" else "REJECTED",
                 clarification_required=False,
+                metadata_json={"related_requirements": list(all_related_reqs) or [primary_req_no]},
                 created_at=now,
                 updated_at=now
             )
@@ -977,15 +1027,58 @@ def resolve_decision(project_id: str, finding_id: str, payload: Dict[str, Any], 
         )
         db.add(dec_ver)
 
+        # Update all associated DBRequirement records and create DBRequirementVersion snapshots
+        if action == "APPROVE" and (decision_text or user_clarification):
+            for r_id in all_related_reqs:
+                req = db.query(DBRequirement).filter(
+                    DBRequirement.project_id == project_id,
+                    DBRequirement.requirement_id == r_id
+                ).first()
+                if req:
+                    req.version = (req.version or 1) + 1
+                    req.provenance = "USER_CLARIFICATION"
+                    req.requirement_statement = f"Validated Requirement ({r_id}): {decision_text or user_clarification} [Source: User Decision Approval by {actor}]"
+                    req.updated_at = now
+                    
+                    req_ver = DBRequirementVersion(
+                        requirement_id=req.requirement_id,
+                        project_id=project_id,
+                        version_number=req.version,
+                        requirement_name=req.requirement_name,
+                        requirement_statement=req.requirement_statement,
+                        category=req.category,
+                        business_context=req.business_context,
+                        associated_rules=req.associated_rules,
+                        data_requirements=req.data_requirements,
+                        source_evidence=req.requirement_statement,
+                        provenance="USER_CLARIFICATION",
+                        change_reason=f"Resolved finding '{finding_id}' via decision approval",
+                        clarification_id=primary_dec_id,
+                        actor=actor,
+                        created_at=now
+                    )
+                    db.add(req_ver)
+                
+                # Also update DBBusinessRule if matching
+                rule = db.query(DBBusinessRule).filter(
+                    DBBusinessRule.project_id == project_id,
+                    DBBusinessRule.rule_id == r_id
+                ).first()
+                if rule:
+                    rule.rule_definition = f"Validated Rule ({r_id}): {decision_text or user_clarification} [Source: User Decision Approval by {actor}]"
+                    rule.status = "RESOLVED"
+
         # Update FinalContext and AnalysisResult caches
         for ctx_record in db.query(DBFinalContext).filter(DBFinalContext.project_id == project_id, DBFinalContext.phase_name == "BUSINESS_ANALYSIS").all():
             if ctx_record.context_data and isinstance(ctx_record.context_data, dict):
                 ctx_dict = dict(ctx_record.context_data)
                 clarifs = ctx_dict.get("clarification_required", [])
                 for c in clarifs:
+                    c_rel = set(c.get("related_requirements", []))
                     if (c.get("finding_id") in [finding_id, payload_find_id] or 
                         c.get("decision_id") in [primary_dec_id, dec_id_hint] or 
-                        c.get("requirement_no") in [primary_req_no, req_no_hint]):
+                        c.get("requirement_no") in all_related_reqs or
+                        bool(c_rel.intersection(all_related_reqs))):
                         c["status"] = "APPROVED" if action == "APPROVE" else "REJECTED"
                         c["decision_status"] = "APPROVED" if action == "APPROVE" else "REJECTED"
                         c["user_clarification"] = user_clarification
@@ -998,9 +1091,11 @@ def resolve_decision(project_id: str, finding_id: str, payload: Dict[str, Any], 
                 res_dict = dict(res_record.result_json)
                 clarifs = res_dict.get("clarification_required", [])
                 for c in clarifs:
+                    c_rel = set(c.get("related_requirements", []))
                     if (c.get("finding_id") in [finding_id, payload_find_id] or 
                         c.get("decision_id") in [primary_dec_id, dec_id_hint] or 
-                        c.get("requirement_no") in [primary_req_no, req_no_hint]):
+                        c.get("requirement_no") in all_related_reqs or
+                        bool(c_rel.intersection(all_related_reqs))):
                         c["status"] = "APPROVED" if action == "APPROVE" else "REJECTED"
                         c["decision_status"] = "APPROVED" if action == "APPROVE" else "REJECTED"
                         c["user_clarification"] = user_clarification
@@ -1186,11 +1281,19 @@ def submit_finding_clarification(project_id: str, finding_id: str, user_clarific
             db.add(finding)
         
         # 1. Re-evaluate finding via AssessmentEngine
+        rel_reqs = []
+        if finding.metadata_json and isinstance(finding.metadata_json, dict):
+            rel_reqs = finding.metadata_json.get("related_requirements", [])
+        if not rel_reqs and finding.requirement_no:
+            rel_reqs = [finding.requirement_no]
+
         finding_dict = {
             "finding_id": finding.finding_id,
             "requirement_no": finding.requirement_no,
+            "related_requirements": rel_reqs,
             "assessment_area": finding.assessment_area,
             "evidence": finding.evidence_text,
+            "evidence_items": (finding.metadata_json.get("evidence_items", []) if finding.metadata_json and isinstance(finding.metadata_json, dict) else []),
             "finding": finding.finding_text,
             "clarification_question": finding.clarification_question,
             "interpretation": finding.interpretation
@@ -1274,46 +1377,54 @@ def submit_finding_clarification(project_id: str, finding_id: str, user_clarific
         )
         db.add(dec_version)
 
-        # 5. Requirement Versioning (if finding targets a requirement)
-        req_id = finding.requirement_no
-        updated_req_data = None
-        if req_id:
-            req = db.query(DBRequirement).filter(
-                DBRequirement.project_id == project_id,
-                DBRequirement.requirement_id == req_id
-            ).first()
-            if req and eval_result["is_resolved"]:
-                req.version = (req.version or 1) + 1
-                req.provenance = "USER_CLARIFICATION"
-                if eval_result.get("resulting_requirement_statement"):
-                    req.requirement_statement = eval_result["resulting_requirement_statement"]
-                req.updated_at = now
+        # 5. Requirement Versioning (for all related requirements)
+        updated_reqs = []
+        if eval_result["is_resolved"]:
+            for r_id in rel_reqs:
+                req = db.query(DBRequirement).filter(
+                    DBRequirement.project_id == project_id,
+                    DBRequirement.requirement_id == r_id
+                ).first()
+                if req:
+                    req.version = (req.version or 1) + 1
+                    req.provenance = "USER_CLARIFICATION"
+                    req.requirement_statement = f"Validated Requirement ({r_id}): {eval_result.get('interpreted_clarification') or user_clarification} [Source: User Clarification by {actor}]"
+                    req.updated_at = now
+                    
+                    # Snapshot requirement version
+                    req_ver = DBRequirementVersion(
+                        requirement_id=req.requirement_id,
+                        project_id=project_id,
+                        version_number=req.version,
+                        requirement_name=req.requirement_name,
+                        requirement_statement=req.requirement_statement,
+                        category=req.category,
+                        business_context=req.business_context,
+                        associated_rules=req.associated_rules,
+                        data_requirements=req.data_requirements,
+                        source_evidence=req.requirement_statement,
+                        provenance="USER_CLARIFICATION",
+                        change_reason=f"Resolved finding '{finding_id}' via user clarification",
+                        clarification_id=dec_id,
+                        actor=actor,
+                        created_at=now
+                    )
+                    db.add(req_ver)
+                    updated_reqs.append({
+                        "requirement_id": req.requirement_id,
+                        "version": req.version,
+                        "requirement_statement": req.requirement_statement,
+                        "provenance": req.provenance
+                    })
                 
-                # Snapshot requirement version
-                req_ver = DBRequirementVersion(
-                    requirement_id=req.requirement_id,
-                    project_id=project_id,
-                    version_number=req.version,
-                    requirement_name=req.requirement_name,
-                    requirement_statement=req.requirement_statement,
-                    category=req.category,
-                    business_context=req.business_context,
-                    associated_rules=req.associated_rules,
-                    data_requirements=req.data_requirements,
-                    source_evidence=eval_result.get("resulting_requirement_statement"),
-                    provenance="USER_CLARIFICATION",
-                    change_reason=f"Resolved finding '{finding_id}' via user clarification",
-                    clarification_id=dec_id,
-                    actor=actor,
-                    created_at=now
-                )
-                db.add(req_ver)
-                updated_req_data = {
-                    "requirement_id": req.requirement_id,
-                    "version": req.version,
-                    "requirement_statement": req.requirement_statement,
-                    "provenance": req.provenance
-                }
+                # Also update DBBusinessRule if matching
+                rule = db.query(DBBusinessRule).filter(
+                    DBBusinessRule.project_id == project_id,
+                    DBBusinessRule.rule_id == r_id
+                ).first()
+                if rule:
+                    rule.rule_definition = f"Validated Rule ({r_id}): {eval_result.get('interpreted_clarification') or user_clarification} [Source: User Clarification by {actor}]"
+                    rule.status = "RESOLVED"
 
         # 6. Audit Event
         audit = DBAuditEvent(
@@ -1328,7 +1439,8 @@ def submit_finding_clarification(project_id: str, finding_id: str, user_clarific
             timestamp=now,
             metadata_json={
                 "finding_id": finding_id,
-                "requirement_no": req_id,
+                "requirement_no": finding.requirement_no,
+                "related_requirements": rel_reqs,
                 "is_resolved": eval_result["is_resolved"],
                 "decision_id": dec_id,
                 "version": new_version_num
@@ -1336,28 +1448,51 @@ def submit_finding_clarification(project_id: str, finding_id: str, user_clarific
         )
         db.add(audit)
 
-        # 7. Update DBFinalContext if available
-        final_ctx = db.query(DBFinalContext).filter(
-            DBFinalContext.project_id == project_id,
-            DBFinalContext.phase_name == "BUSINESS_ANALYSIS"
-        ).first()
-        if final_ctx and isinstance(final_ctx.context_data, dict):
-            ctx_data = dict(final_ctx.context_data)
-            clar_list = ctx_data.get("clarification_required", [])
-            for c in clar_list:
-                if c.get("finding_id") == finding_id or c.get("requirement_no") == req_id:
-                    c["decision_status"] = decision_status
-                    c["user_clarification"] = user_clarification
-                    c["final_decision"] = eval_result.get("decision_text")
-                    c["possible_interpretation"] = eval_result.get("interpreted_clarification")
-            final_ctx.context_data = ctx_data
-            flag_modified(final_ctx, "context_data")
+        # 7. Update DBFinalContext and DBAnalysisResult caches
+        for ctx_record in db.query(DBFinalContext).filter(DBFinalContext.project_id == project_id, DBFinalContext.phase_name == "BUSINESS_ANALYSIS").all():
+            if ctx_record.context_data and isinstance(ctx_record.context_data, dict):
+                ctx_data = dict(ctx_record.context_data)
+                clar_list = ctx_data.get("clarification_required", [])
+                for c in clar_list:
+                    c_rel = set(c.get("related_requirements", []))
+                    if (c.get("finding_id") == finding_id or 
+                        c.get("requirement_no") in rel_reqs or
+                        bool(c_rel.intersection(rel_reqs))):
+                        c["decision_status"] = decision_status
+                        c["status"] = "APPROVED" if eval_result["is_resolved"] else "UNDER_REVIEW"
+                        c["user_clarification"] = user_clarification
+                        c["final_decision"] = eval_result.get("decision_text")
+                        c["possible_interpretation"] = eval_result.get("interpreted_clarification")
+                        c["model_impact"] = eval_result.get("model_impact", "RESOLVED_GOVERNED")
+                        c["affected_artifact"] = eval_result.get("affected_artifact", "STTM / Physical Model")
+                ctx_record.context_data = ctx_data
+                flag_modified(ctx_record, "context_data")
+
+        for res_record in db.query(DBAnalysisResult).filter(DBAnalysisResult.project_id == project_id, DBAnalysisResult.phase == "BUSINESS_ANALYSIS").all():
+            if res_record.result_json and isinstance(res_record.result_json, dict):
+                res_dict = dict(res_record.result_json)
+                clar_list = res_dict.get("clarification_required", [])
+                for c in clar_list:
+                    c_rel = set(c.get("related_requirements", []))
+                    if (c.get("finding_id") == finding_id or 
+                        c.get("requirement_no") in rel_reqs or
+                        bool(c_rel.intersection(rel_reqs))):
+                        c["decision_status"] = decision_status
+                        c["status"] = "APPROVED" if eval_result["is_resolved"] else "UNDER_REVIEW"
+                        c["user_clarification"] = user_clarification
+                        c["final_decision"] = eval_result.get("decision_text")
+                        c["possible_interpretation"] = eval_result.get("interpreted_clarification")
+                        c["model_impact"] = eval_result.get("model_impact", "RESOLVED_GOVERNED")
+                        c["affected_artifact"] = eval_result.get("affected_artifact", "STTM / Physical Model")
+                res_record.result_json = res_dict
+                flag_modified(res_record, "result_json")
 
         db.commit()
 
         return {
             "finding_id": finding.finding_id,
             "requirement_no": finding.requirement_no,
+            "related_requirements": rel_reqs,
             "status": finding.status,
             "is_resolved": eval_result["is_resolved"],
             "decision_id": dec_id,
@@ -1367,7 +1502,10 @@ def submit_finding_clarification(project_id: str, finding_id: str, user_clarific
             "decision_text": eval_result.get("decision_text"),
             "remaining_gap": eval_result.get("remaining_gap"),
             "downstream_impact": eval_result.get("downstream_impact"),
-            "updated_requirement": updated_req_data,
+            "model_impact": eval_result.get("model_impact", "RESOLVED_GOVERNED"),
+            "affected_artifact": eval_result.get("affected_artifact", "STTM / Physical Model"),
+            "updated_requirement": updated_reqs[0] if updated_reqs else None,
+            "updated_requirements": updated_reqs,
             "actor": actor,
             "timestamp": now
         }

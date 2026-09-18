@@ -19,10 +19,16 @@ app = FastAPI(
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
 ]
+
 env_origin = os.getenv("FRONTEND_URL")
 if env_origin:
-    origins.append(env_origin)
+    for raw in env_origin.split(","):
+        cleaned = raw.strip().rstrip("/")
+        if cleaned and cleaned not in origins:
+            origins.append(cleaned)
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,6 +41,16 @@ app.add_middleware(
 # Register project routing module
 app.include_router(project_routes.router, prefix="/api/projects", tags=["projects"])
 
+@app.get("/")
+def root_endpoint():
+    """Root landing endpoint for deployment verification."""
+    return {
+        "name": "BlueprintIQ API",
+        "status": "ok",
+        "version": "1.0.0",
+        "docs_url": "/docs"
+    }
+
 @app.get("/health")
 @app.get("/api/health")
 def health_check():
@@ -45,7 +61,7 @@ def health_check():
     db_health = check_db_health()
     is_healthy = db_health["status"] == "connected"
     return {
-        "status": "healthy" if is_healthy else "unhealthy",
+        "status": "ok" if is_healthy else "degraded",
         "database": db_health["status"],
         "database_type": db_health["database_type"],
         "environment": os.getenv("ENVIRONMENT", "development"),

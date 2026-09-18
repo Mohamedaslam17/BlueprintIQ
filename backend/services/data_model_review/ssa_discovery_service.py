@@ -23,6 +23,7 @@ from services.source_adapters import get_source_adapter
 from services.source_adapters.postgres_adapter import PostgreSQLSourceAdapter, sanitize_error
 from services.project_service import get_project, update_project
 from services.data_model_review.table_ssa_service import TableLevelSSAService
+from services.data_model_review.source_analysis import SQLSourceExtractor, SourceContextBuilder
 
 logger = logging.getLogger("blueprintiq.ssa_discovery")
 
@@ -128,6 +129,9 @@ def discover_source_schemas(config: SourceConnectionConfig, project_id: Optional
             "database": config.database,
             "schemas": schemas
         }
+    except Exception as e:
+        sanitized = sanitize_error(str(e), config.password, config.username)
+        raise RuntimeError(sanitized) from None
     finally:
         if adapter:
             adapter.close()
@@ -151,16 +155,61 @@ def discover_source_tables(config: SourceConnectionConfig, schema_name: str = "p
             timeout=config.timeout or 15
         )
         tables = adapter.get_tables(schema_name)
+        # Fetch column counts for all tables in this schema in 1 query
+        col_counts_query = """
+            SELECT table_name, COUNT(*) as col_count
+            FROM information_schema.columns
+            WHERE table_schema = :schema_name
+            GROUP BY table_name
+        """
+        try:
+            col_counts_rows = adapter._execute_read_query(col_counts_query, {"schema_name": schema_name})
+            col_counts_map = {r["table_name"]: r["col_count"] for r in col_counts_rows}
+        except Exception:
+            col_counts_map = {}
+
+        # Fetch estimate row counts in 1 query from pg_class
+        row_estimates_query = """
+            SELECT c.relname as table_name, c.reltuples as row_estimate
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = :schema_name AND c.relkind IN ('r', 'v', 'm', 'p')
+        """
+        try:
+            row_est_rows = adapter._execute_read_query(row_estimates_query, {"schema_name": schema_name})
+            row_est_map = {r["table_name"]: (int(r["row_estimate"]) if r["row_estimate"] is not None and r["row_estimate"] >= 0 else None) for r in row_est_rows}
+        except Exception:
+            row_est_map = {}
+
+        # Fallback to direct count(*) for tables where pg_class has unanalyzed/negative estimates (-1) or missing values
+        for t in tables:
+            t_name = t["table_name"]
+            if row_est_map.get(t_name) is None and t.get("table_type") != "VIEW":
+                try:
+                    safe_schema = schema_name.replace('"', '""')
+                    safe_table = t_name.replace('"', '""')
+                    cnt_res = adapter._execute_read_query(f'SELECT count(*) AS cnt FROM "{safe_schema}"."{safe_table}"')
+                    if cnt_res and len(cnt_res) > 0 and "cnt" in cnt_res[0]:
+                        row_est_map[t_name] = int(cnt_res[0]["cnt"])
+                except Exception:
+                    pass
+
         tables_with_summary = []
         for t in tables:
             t_name = t["table_name"]
-            cols = adapter.get_columns(schema_name, t_name)
+            col_cnt = col_counts_map.get(t_name, 0)
+            row_cnt = row_est_map.get(t_name, None)
+
             tables_with_summary.append({
                 "schema": schema_name,
                 "table_name": t_name,
                 "table_type": t.get("table_type", "BASE TABLE"),
-                "columns_count": len(cols)
+                "columns_count": col_cnt,
+                "column_count": col_cnt,
+                "row_count_estimate": row_cnt,
+                "columns": []
             })
+
 
         message = None
         if not tables_with_summary:
@@ -172,9 +221,200 @@ def discover_source_tables(config: SourceConnectionConfig, schema_name: str = "p
             "tables": tables_with_summary,
             "message": message
         }
+    except Exception as e:
+        sanitized = sanitize_error(str(e), config.password, config.username)
+        raise RuntimeError(sanitized) from None
     finally:
         if adapter:
             adapter.close()
+
+def _fail_analysis_run(run_id: str, error_msg: str):
+    """Marks an AnalysisRun as FAILED with an error message and completed timestamp."""
+    try:
+        with SessionLocal() as db:
+            run_rec = db.query(DBAnalysisRun).filter(DBAnalysisRun.id == run_id).first()
+            if run_rec:
+                run_rec.status = "FAILED"
+                run_rec.error_message = error_msg
+                run_rec.completed_at = _get_utc_now()
+                db.commit()
+    except Exception as ex:
+        logger.error(f"Failed to record analysis run failure for {run_id}: {ex}")
+
+def start_source_system_analysis(
+    project_id: str,
+    config: SourceConnectionConfig,
+    schema_name: str = "public",
+    selected_tables: Optional[List[str]] = None
+) -> Dict[str, Any]:
+    """
+    PHASE 1: Source System Analysis Run Foundation
+    1. Validate project access.
+    2. Validate the source connection.
+    3. Validate the selected schema.
+    4. Validate that selected tables exist.
+    5. Create an AnalysisRun with status = RUNNING.
+    6. Verify source connection is available.
+    7. Verify source schema is available.
+    8. Verify selected tables are available.
+    9. Set status to READY_FOR_EXECUTION.
+    If any validation fails, sets status to FAILED with clear error message.
+    """
+    # 1. Validate project access
+    project = get_project(project_id)
+    if not project:
+        raise ValueError(f"Project '{project_id}' not found.")
+
+    # 2. Validate input parameters
+    if not selected_tables or len(selected_tables) == 0:
+        raise ValueError("No source tables or views were selected for analysis. Please select at least one table.")
+    if not schema_name or not schema_name.strip():
+        raise ValueError("No source schema was specified. Schema name is required.")
+
+    target_schema = schema_name.strip()
+    run_id = f"run-ssa-{uuid.uuid4().hex[:8]}"
+    now = _get_utc_now()
+
+    # 3. Create AnalysisRun in RUNNING status
+    with SessionLocal() as db:
+        analysis_run = DBAnalysisRun(
+            id=run_id,
+            project_id=project_id,
+            source_connection_id=getattr(config, "connection_id", None) or None,
+            schema_name=target_schema,
+            status="RUNNING",
+            started_at=now,
+            engine_version="1.0.0",
+            created_at=now,
+            phase="SOURCE_SYSTEM_ANALYSIS",
+            provider="DETERMINISTIC"
+        )
+        db.add(analysis_run)
+        db.commit()
+
+    adapter = None
+    try:
+        adapter = get_source_adapter(
+            db_type=config.database_type,
+            host=config.host,
+            port=config.port,
+            database=config.database,
+            username=config.username,
+            password=config.password,
+            ssl_mode=config.ssl_mode,
+            schema_name=target_schema,
+            timeout=config.timeout or 15
+        )
+
+        # 4. Verify source connection is available
+        conn_res = adapter.test_connection()
+        if not conn_res.get("connected"):
+            err_msg = conn_res.get("message") or "Failed to connect to PostgreSQL source database."
+            _fail_analysis_run(run_id, f"Source connection verification failed: {err_msg}")
+            raise RuntimeError(f"Source connection verification failed: {err_msg}")
+
+        # 5. Verify source schema is available
+        available_schemas = adapter.get_schemas()
+        if target_schema not in available_schemas:
+            err_msg = f"Source schema '{target_schema}' does not exist or is not accessible on the source database."
+            _fail_analysis_run(run_id, err_msg)
+            raise RuntimeError(err_msg)
+
+        # 6. Verify selected tables exist in the schema
+        tables = adapter.get_tables(target_schema)
+        existing_table_names = {t["table_name"] for t in tables}
+        missing_tables = [t for t in selected_tables if t not in existing_table_names]
+        if missing_tables:
+            err_msg = f"Selected table(s) do not exist in source schema '{target_schema}': {', '.join(missing_tables)}"
+            _fail_analysis_run(run_id, err_msg)
+            raise RuntimeError(err_msg)
+
+        # 7. Validation succeeded -> transition to READY_FOR_EXECUTION
+        with SessionLocal() as db:
+            run_rec = db.query(DBAnalysisRun).filter(DBAnalysisRun.id == run_id).first()
+            if run_rec:
+                run_rec.status = "READY_FOR_EXECUTION"
+                run_rec.error_message = None
+                db.commit()
+
+        # Record audit event
+        with SessionLocal() as db:
+            audit = DBAuditEvent(
+                event_id=f"evt_ssa_run_{uuid.uuid4().hex[:12]}",
+                project_id=project_id,
+                entity_type="ANALYSIS_RUN",
+                entity_id=run_id,
+                event_type="SSA_RUN_READY",
+                phase="SOURCE_SYSTEM_ANALYSIS",
+                action="START_SSA",
+                title=f"Source System Analysis Run Initialized: {run_id}",
+                description=f"Verified connection, schema '{target_schema}', and {len(selected_tables)} selected table(s). Status: READY_FOR_EXECUTION.",
+                actor="User / Lead Data Architect",
+                metadata_json={
+                    "run_id": run_id,
+                    "schema_name": target_schema,
+                    "selected_tables": selected_tables,
+                    "status": "READY_FOR_EXECUTION"
+                },
+                timestamp=_get_utc_now(),
+                created_at=_get_utc_now()
+            )
+            db.add(audit)
+            db.commit()
+
+        return {
+            "run_id": run_id,
+            "project_id": project_id,
+            "source_connection_id": getattr(config, "connection_id", None) or None,
+            "schema_name": target_schema,
+            "selected_tables": selected_tables,
+            "status": "READY_FOR_EXECUTION",
+            "engine_version": "1.0.0",
+            "started_at": now,
+            "created_at": now,
+            "message": "Source System Analysis run created and validated. Ready for execution.",
+            "verification": {
+                "source_connection_verified": True,
+                "schema_verified": True,
+                "schema_name": target_schema,
+                "tables_verified": True,
+                "selected_table_count": len(selected_tables)
+            }
+        }
+    except Exception as e:
+        if not isinstance(e, (RuntimeError, ValueError)):
+            _fail_analysis_run(run_id, f"Unexpected validation error: {str(e)}")
+        raise
+    finally:
+        if adapter:
+            adapter.close()
+
+
+def extract_structured_source_context(
+    config: SourceConnectionConfig,
+    schema_name: str = "public",
+    selected_tables: Optional[List[str]] = None,
+    enable_profiling: bool = True,
+    sample_limit: int = 1000,
+    project_id: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Automated SQL extraction entrypoint producing the canonical Source Context structure.
+    Uses SQLSourceExtractor and SourceContextBuilder with strict read-only execution.
+    """
+    extractor = None
+    try:
+        extractor = SQLSourceExtractor(config=config)
+        raw_snapshot = extractor.extract_full_source_snapshot(
+            selected_schemas=[schema_name] if schema_name else None,
+            selected_tables=selected_tables,
+            enable_profiling=enable_profiling,
+            sample_limit=sample_limit
+        )
+        return SourceContextBuilder.build_source_context(raw_snapshot, project_id=project_id)
+    finally:
+        if extractor:
+            extractor.close()
 
 def generate_analysis_plan(
     project_id: str,

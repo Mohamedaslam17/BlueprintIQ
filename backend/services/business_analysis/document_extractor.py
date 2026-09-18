@@ -131,7 +131,8 @@ class DocumentExtractor:
 
     def _index_document_artifacts(self, sections: List[Dict], tables: List[Dict], paragraphs: List[Dict]) -> Dict[str, Any]:
         """
-        Dynamically indexes requirements, business rules, entities, objectives, and pains based on table signatures.
+        Dynamically indexes requirements, business rules, entities, objectives, pains, processes,
+        and temporal/granularity specifications from the entire document content.
         """
         indexed = {
             "metadata": {},
@@ -149,7 +150,10 @@ class DocumentExtractor:
             "dependencies": [],
             "risks": [],
             "success_criteria": [],
-            "raw_text_by_section": {}
+            "raw_text_by_section": {},
+            "concept_mentions": {},
+            "temporal_constraints": [],
+            "granularity_specifications": []
         }
 
         # Build raw text map for fast full-text searching
@@ -157,7 +161,7 @@ class DocumentExtractor:
             sec_text = " ".join([p["text"] for p in sec["paragraphs"]])
             indexed["raw_text_by_section"][sec["title"]] = sec_text
 
-        # Classify tables by header signatures
+        # Classify tables by header signatures and content patterns
         for tbl in tables:
             headers_lower = [h.lower() for h in tbl["headers"]]
             headers_str = " ".join(headers_lower)
@@ -296,7 +300,7 @@ class DocumentExtractor:
                         "location": f"Section '{sec_name}', Table {tbl['index'] + 1}"
                     })
 
-        # Also scan narrative paragraphs across ALL sections for semantic content
+        # Also scan narrative paragraphs across ALL sections for semantic content & whole-document connections
         self._index_paragraph_semantics(paragraphs, indexed)
 
         return indexed
@@ -304,7 +308,8 @@ class DocumentExtractor:
     def _index_paragraph_semantics(self, paragraphs: List[Dict], indexed: Dict[str, Any]):
         """
         Scans all document paragraphs for semantic markers of business rules, requirements,
-        objectives, pain points, and scope items regardless of section headings (CONTENT MEANING > HEADING).
+        objectives, pain points, processes, and temporal/granularity specifications regardless of
+        section headings (CONTENT MEANING > HEADING).
         """
         rule_patterns = [
             r'\b(must|shall|is required to|cannot|may only|will incur|mandatory|strictly prohibited)\b',
@@ -322,9 +327,17 @@ class DocumentExtractor:
             r'\b(currently (unable|lacks|suffers from)|pain point|operational bottleneck|manual effort)\b',
             r'\b(data latency|inconsistent reporting|reconciliation errors)\b'
         ]
+        temporal_patterns = [
+            r'\b(\d+\s+years?\s+(of\s+)?(historical|history|data)|daily batch|hourly|near real[- ]time|effective date)\b',
+            r'\b(historical reporting|retention period|preservation window)\b'
+        ]
+        grain_patterns = [
+            r'\b(route[- ]level|by airport and country|per coupon|per ticket|per transaction|grain)\b',
+            r'\b(line item level|flight instance|daily aggregate)\b'
+        ]
 
         seen_rules = {b.get("data", {}).get("Rule Definition", "") for b in indexed["business_rules"] if isinstance(b.get("data"), dict)}
-        seen_reqs = {r.get("data", {}).get("Requirement Description", "") for r in indexed["functional_requirements"] if isinstance(r.get("data"), dict)}
+        seen_reqs = {r.get("data", {}).get("Requirement Description and Business Traceability", r.get("data", {}).get("Requirement Description", "")) for r in indexed["functional_requirements"] if isinstance(r.get("data"), dict)}
 
         for idx, p in enumerate(paragraphs, start=1):
             text = p.get("text", "").strip()
@@ -383,4 +396,18 @@ class DocumentExtractor:
                     },
                     "location": loc,
                     "provenance": "DOCUMENT_PARAGRAPH"
+                })
+
+            # Check for temporal & history constraints
+            if any(re.search(pat, text, re.IGNORECASE) for pat in temporal_patterns):
+                indexed["temporal_constraints"].append({
+                    "statement": text,
+                    "location": loc
+                })
+
+            # Check for grain specifications
+            if any(re.search(pat, text, re.IGNORECASE) for pat in grain_patterns):
+                indexed["granularity_specifications"].append({
+                    "statement": text,
+                    "location": loc
                 })

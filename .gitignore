@@ -1,36 +1,78 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-backend/projects/
+﻿# ==============================================================================
+# BLUEPRINTIQ - GIT IGNORE
+# ==============================================================================
 
-# Node
-node_modules/
-dist/
-.vite/
-
-# Environment
+# --- Environment & Secret Files (CRITICAL: NEVER COMMIT SECRETS) ---
 .env
 .env.*
 !.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 
-# IDE
-.vscode/
-.idea/
+# --- Python & Virtual Environments ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
 
-# OS
-.DS_Store
-Thumbs.db
+# --- Node & Frontend Build Artifacts ---
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+dist-ssr/
+frontend/dist-ssr/
+.vite/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# Logs
-*.log
-
-# Local databases and storage
+# --- Local Databases & SQLite Files ---
 *.db
 *.sqlite
 *.sqlite3
+blueprintiq.db
+backend/blueprintiq.db
+
+# --- Temporary Storage & Uploads ---
 backend/storage/
 storage/
+backend/projects/
+projects/
 scratch/
 backend/scratch/
+
+# --- Logs ---
+*.log
+logs/
+
+# --- IDE & Editor Files ---
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+
+# --- OS Generated Files ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db

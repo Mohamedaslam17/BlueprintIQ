@@ -108,6 +108,36 @@ def ensure_schema_migrations():
                 conn.execute(text("ALTER TABLE requirements ADD COLUMN IF NOT EXISTS parent_requirement_id VARCHAR;"))
                 conn.execute(text("ALTER TABLE requirements ADD COLUMN IF NOT EXISTS order_index INTEGER DEFAULT 0;"))
                 conn.execute(text("ALTER TABLE requirement_versions ADD COLUMN IF NOT EXISTS parent_requirement_id VARCHAR;"))
+
+                conn.execute(text("ALTER TABLE analysis_runs ADD COLUMN IF NOT EXISTS source_connection_id VARCHAR;"))
+                conn.execute(text("ALTER TABLE analysis_runs ADD COLUMN IF NOT EXISTS schema_name VARCHAR;"))
+                conn.execute(text("ALTER TABLE analysis_runs ADD COLUMN IF NOT EXISTS engine_version VARCHAR DEFAULT '1.0.0';"))
+                conn.execute(text("ALTER TABLE analysis_runs ADD COLUMN IF NOT EXISTS created_at VARCHAR;"))
+
+                # Phase 2: query_executions table
+                conn.execute(text("""
+                    CREATE TABLE IF NOT EXISTS query_executions (
+                        id VARCHAR PRIMARY KEY,
+                        run_id VARCHAR NOT NULL,
+                        project_id VARCHAR NOT NULL,
+                        execution_order INTEGER NOT NULL,
+                        query_type VARCHAR NOT NULL,
+                        schema_name VARCHAR NOT NULL,
+                        table_name VARCHAR,
+                        sql_text TEXT NOT NULL,
+                        status VARCHAR NOT NULL DEFAULT 'QUEUED',
+                        started_at VARCHAR,
+                        completed_at VARCHAR,
+                        duration_ms DOUBLE PRECISION,
+                        rows_returned INTEGER,
+                        result_preview_json JSON,
+                        error_message TEXT,
+                        created_at VARCHAR
+                    );
+                """))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS idx_query_executions_run_id ON query_executions(run_id);"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS idx_query_executions_project_id ON query_executions(project_id);"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS idx_query_executions_run_order ON query_executions(run_id, execution_order);"))
     except Exception as e:
         logger.warning(f"Schema migration check skipped/failed: {e}")
 

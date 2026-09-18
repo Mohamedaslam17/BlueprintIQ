@@ -156,6 +156,19 @@ class TestPostgresSourceConnectionUsernamePropagation(unittest.TestCase):
         self.assertNotIn(secret_pass, sanitized)
         self.assertIn("password=********", sanitized)
 
+    def test_sanitize_error_distinguishes_supabase_password_rejection_from_missing_project_ref(self):
+        """Test that when username already includes project_ref, the sanitizer clarifies database password rejection."""
+        raw_error = 'connection to server at "aws-0-ap-southeast-2.pooler.supabase.com", port 5432 failed: FATAL: password authentication failed for user "postgres"'
+        
+        # When username includes tenant ref
+        sanitized_with_ref = sanitize_error(raw_error, username="postgres.pozenbdtkflahgduhual")
+        self.assertIn("Authentication Note: Connected to Supabase Pooler successfully, but the database password was rejected", sanitized_with_ref)
+        self.assertNotIn("Action Required: Supabase Connection Pooler ('pooler.supabase.com') requires the username", sanitized_with_ref)
+
+        # When username lacks tenant ref
+        sanitized_without_ref = sanitize_error(raw_error, username="postgres")
+        self.assertIn("Action Required: Supabase Connection Pooler ('pooler.supabase.com') requires the username to include your Supabase Project Reference ID", sanitized_without_ref)
+
 
 if __name__ == "__main__":
     unittest.main()

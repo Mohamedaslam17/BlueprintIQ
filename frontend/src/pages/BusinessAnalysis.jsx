@@ -136,6 +136,41 @@ export default function BusinessAnalysis() {
     setIsLockBlockedModalOpen(true);
   };
 
+  const getModelImpactBadge = (impact) => {
+    if (!impact) return null;
+    const imp = String(impact).toUpperCase();
+    if (imp.includes('MATERIAL')) {
+      return {
+        label: 'MATERIAL MODEL IMPACT',
+        color: '#f43f5e',
+        bg: 'rgba(244, 63, 94, 0.15)',
+        border: '1px solid rgba(244, 63, 94, 0.5)'
+      };
+    }
+    if (imp.includes('POTENTIAL')) {
+      return {
+        label: 'POTENTIAL MODEL IMPACT',
+        color: '#f59e0b',
+        bg: 'rgba(245, 158, 11, 0.15)',
+        border: '1px solid rgba(245, 158, 11, 0.5)'
+      };
+    }
+    if (imp.includes('RESOLVED') || imp.includes('GOVERNED')) {
+      return {
+        label: 'RESOLVED & GOVERNED',
+        color: 'var(--cyan-primary)',
+        bg: 'rgba(0, 240, 255, 0.15)',
+        border: '1px solid rgba(0, 240, 255, 0.5)'
+      };
+    }
+    return {
+      label: 'NO DIRECT MODEL IMPACT',
+      color: 'var(--emerald)',
+      bg: 'rgba(0, 255, 136, 0.12)',
+      border: '1px solid rgba(0, 255, 136, 0.4)'
+    };
+  };
+
   const autoStartedRef = useRef(false);
 
   // Initialize and load project data
@@ -572,10 +607,12 @@ export default function BusinessAnalysis() {
     }
 
     setClarificationItems(prev => prev.map(item => {
-      if (item.clarification_id === selectedFinding.clarification_id || 
+      const isMatch = item.clarification_id === selectedFinding.clarification_id || 
           item.finding_id === selectedFinding.finding_id || 
           (item.decision_id && item.decision_id === selectedFinding.decision_id) ||
-          (item.requirement_no && item.requirement_no === selectedFinding.requirement_no)) {
+          (item.requirement_no && item.requirement_no === selectedFinding.requirement_no) ||
+          (item.related_requirements && selectedFinding.related_requirements && item.related_requirements.some(r => selectedFinding.related_requirements.includes(r)));
+      if (isMatch) {
         const isEditing = item.status === 'APPROVED';
         const hasTextChanged = item.user_clarification !== clarificationInput;
         const newVersion = isEditing && hasTextChanged ? (item.version || 1) + 1 : (item.version || 1);
@@ -643,10 +680,12 @@ export default function BusinessAnalysis() {
     }
 
     setClarificationItems(prev => prev.map(item => {
-      if (item.clarification_id === finding.clarification_id || 
+      const isMatch = item.clarification_id === finding.clarification_id || 
           item.finding_id === finding.finding_id ||
           (item.decision_id && item.decision_id === finding.decision_id) ||
-          (item.requirement_no && item.requirement_no === finding.requirement_no)) {
+          (item.requirement_no && item.requirement_no === finding.requirement_no) ||
+          (item.related_requirements && finding.related_requirements && item.related_requirements.some(r => finding.related_requirements.includes(r)));
+      if (isMatch) {
         return {
           ...item,
           status: 'APPROVED',
@@ -1549,8 +1588,16 @@ export default function BusinessAnalysis() {
                           {finding.assessment_area}
                         </h4>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '11px', color: '#94a3b8' }}>{finding.evidence_location}</span>
+                        {(() => {
+                          const badge = getModelImpactBadge(finding.model_impact);
+                          return badge ? (
+                            <span style={{ fontSize: '10px', fontWeight: '800', color: badge.color, background: badge.bg, border: badge.border, padding: '2px 8px', borderRadius: '4px' }}>
+                              {badge.label}
+                            </span>
+                          ) : null;
+                        })()}
                         <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--emerald)', background: 'rgba(0, 255, 136, 0.1)', padding: '2px 8px', borderRadius: '4px' }}>
                           ✓ {finding.evidence_classification}
                         </span>
@@ -1916,34 +1963,46 @@ export default function BusinessAnalysis() {
                           {finding.finding_id || `FIND-${idx + 1}`}
                         </span>
 
-                        {/* Requirement Number Badge — clickable to open requirement drawer */}
+                        {/* Requirement Number Badges — clickable to open requirement drawer */}
                         {(() => {
-                          const matchedReqId = finding.requirement_no || getMatchedRequirementId(finding);
-                          const matchedReq = allRequirements.find(r => r.requirement_id === matchedReqId);
-                          return matchedReqId ? (
-                            <span
-                              onClick={() => {
-                                if (matchedReq) handleSelectRequirement(matchedReq);
-                              }}
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: '800',
-                                color: (matchedReq?.category === 'BUSINESS' || matchedReqId.startsWith('BR')) ? '#c084fc' : (matchedReqId.startsWith('RR') ? 'var(--amber)' : 'var(--cyan-primary)'),
-                                background: (matchedReq?.category === 'BUSINESS' || matchedReqId.startsWith('BR')) ? 'rgba(168, 85, 247, 0.15)' : (matchedReqId.startsWith('RR') ? 'rgba(255, 170, 0, 0.12)' : 'rgba(0, 240, 255, 0.12)'),
-                                border: `1px solid ${(matchedReq?.category === 'BUSINESS' || matchedReqId.startsWith('BR')) ? 'rgba(168, 85, 247, 0.4)' : (matchedReqId.startsWith('RR') ? 'rgba(255, 170, 0, 0.4)' : 'rgba(0, 240, 255, 0.4)')}`,
-                                padding: '3px 8px',
-                                borderRadius: '4px',
-                                letterSpacing: '0.5px',
-                                cursor: matchedReq ? 'pointer' : 'default',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px'
-                              }}
-                              title="Click to view requirement in registry"
-                            >
-                              Related: {matchedReqId} {matchedReq ? `(${matchedReq.requirement_name})` : ''} ↗
-                            </span>
-                          ) : null;
+                          const reqList = (finding.related_requirements && finding.related_requirements.length > 0)
+                            ? finding.related_requirements
+                            : (finding.requirement_no ? [finding.requirement_no] : []);
+                          
+                          if (reqList.length === 0) return null;
+
+                          return (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              {reqList.map((reqId) => {
+                                const matchedReq = allRequirements.find(r => r.requirement_id === reqId);
+                                return (
+                                  <span
+                                    key={reqId}
+                                    onClick={() => {
+                                      if (matchedReq) handleSelectRequirement(matchedReq);
+                                    }}
+                                    style={{
+                                      fontSize: '11px',
+                                      fontWeight: '800',
+                                      color: (matchedReq?.category === 'BUSINESS' || reqId.startsWith('BR')) ? '#c084fc' : (reqId.startsWith('RR') ? 'var(--amber)' : 'var(--cyan-primary)'),
+                                      background: (matchedReq?.category === 'BUSINESS' || reqId.startsWith('BR')) ? 'rgba(168, 85, 247, 0.15)' : (reqId.startsWith('RR') ? 'rgba(255, 170, 0, 0.12)' : 'rgba(0, 240, 255, 0.12)'),
+                                      border: `1px solid ${(matchedReq?.category === 'BUSINESS' || reqId.startsWith('BR')) ? 'rgba(168, 85, 247, 0.4)' : (reqId.startsWith('RR') ? 'rgba(255, 170, 0, 0.4)' : 'rgba(0, 240, 255, 0.4)')}`,
+                                      padding: '3px 8px',
+                                      borderRadius: '4px',
+                                      letterSpacing: '0.5px',
+                                      cursor: matchedReq ? 'pointer' : 'default',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px'
+                                    }}
+                                    title={matchedReq ? `Click to view requirement ${reqId} (${matchedReq.requirement_name})` : `Requirement ${reqId}`}
+                                  >
+                                    Related: {reqId} {matchedReq ? `(${matchedReq.requirement_name})` : ''} ↗
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          );
                         })()}
 
                         <h4 style={{ fontSize: '15px', fontWeight: '800', color: '#ffffff' }}>
@@ -1956,7 +2015,20 @@ export default function BusinessAnalysis() {
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {(() => {
+                          const badge = getModelImpactBadge(finding.model_impact);
+                          return badge ? (
+                            <span style={{ fontSize: '10px', fontWeight: '800', color: badge.color, background: badge.bg, border: badge.border, padding: '2px 8px', borderRadius: '4px' }}>
+                              {badge.label}
+                            </span>
+                          ) : null;
+                        })()}
+                        {finding.affected_artifact && (
+                          <span style={{ fontSize: '10px', fontWeight: '700', color: 'var(--cyan-primary)', background: 'rgba(0, 240, 255, 0.1)', border: '1px solid rgba(0, 240, 255, 0.3)', padding: '2px 8px', borderRadius: '4px' }}>
+                            Artifact: {finding.affected_artifact}
+                          </span>
+                        )}
                         <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#ffb700', border: '1px solid rgba(255, 183, 0, 0.4)', padding: '2px 8px', borderRadius: '4px' }}>
                           {finding.evidence_classification}
                         </span>
@@ -1976,15 +2048,39 @@ export default function BusinessAnalysis() {
                       {finding.finding}
                     </p>
 
-                    {/* Source Evidence Quote */}
-                    <div style={{ background: 'rgba(0, 0, 0, 0.45)', padding: '12px 16px', borderRadius: '6px', borderLeft: '3px solid #ffb700', marginBottom: '12px' }}>
-                      <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '3px' }}>
-                        Source Evidence ({finding.evidence_location}):
+                    {/* Source Evidence Quotes (Single or Multi-Location) */}
+                    {(finding.evidence_items && finding.evidence_items.length > 0) ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                        <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <FileText size={13} color="#ffb700" />
+                          Supporting BRD Evidence ({finding.evidence_items.length} Reference{finding.evidence_items.length > 1 ? 's' : ''}):
+                        </div>
+                        {finding.evidence_items.map((ev, evIdx) => (
+                          <div key={evIdx} style={{ background: 'rgba(0, 0, 0, 0.45)', padding: '10px 14px', borderRadius: '6px', borderLeft: '3px solid #ffb700' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
+                              <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: '700', textTransform: 'uppercase' }}>
+                                {ev.requirement_id ? `[${ev.requirement_id}] ` : ''}{ev.location || finding.evidence_location || 'BRD Document'}
+                              </span>
+                              <span style={{ fontSize: '10px', color: '#ffb700', fontWeight: 'bold' }}>
+                                {ev.classification || finding.evidence_classification || 'AMBIGUOUS'}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#fde047', fontStyle: 'italic', lineHeight: '1.4' }}>
+                              "{ev.text || ev.quote || finding.evidence}"
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <div style={{ fontSize: '12px', color: '#fde047', fontStyle: 'italic', lineHeight: '1.4' }}>
-                        "{finding.evidence}"
+                    ) : (
+                      <div style={{ background: 'rgba(0, 0, 0, 0.45)', padding: '12px 16px', borderRadius: '6px', borderLeft: '3px solid #ffb700', marginBottom: '12px' }}>
+                        <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '3px' }}>
+                          Source Evidence ({finding.evidence_location}):
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#fde047', fontStyle: 'italic', lineHeight: '1.4' }}>
+                          "{finding.evidence}"
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* Why Clarification Matters */}
                     <p style={{ fontSize: '12px', color: '#cbd5e1', marginBottom: '14px', lineHeight: '1.5' }}>
@@ -2247,12 +2343,21 @@ export default function BusinessAnalysis() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 {(() => {
-                  const matchedReqId = getMatchedRequirementId(selectedFinding);
-                  return matchedReqId ? (
-                    <span style={{ fontSize: '11px', fontWeight: '800', background: 'rgba(0, 240, 255, 0.15)', color: 'var(--cyan-primary)', border: '1px solid rgba(0, 240, 255, 0.4)', padding: '3px 8px', borderRadius: '4px' }}>
-                      {matchedReqId}
-                    </span>
-                  ) : null;
+                  const reqList = (selectedFinding.related_requirements && selectedFinding.related_requirements.length > 0)
+                    ? selectedFinding.related_requirements
+                    : (selectedFinding.requirement_no ? [selectedFinding.requirement_no] : []);
+                  
+                  if (reqList.length === 0) return null;
+
+                  return (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      {reqList.map((reqId) => (
+                        <span key={reqId} style={{ fontSize: '11px', fontWeight: '800', background: 'rgba(0, 240, 255, 0.15)', color: 'var(--cyan-primary)', border: '1px solid rgba(0, 240, 255, 0.4)', padding: '3px 8px', borderRadius: '4px' }}>
+                          {reqId}
+                        </span>
+                      ))}
+                    </div>
+                  );
                 })()}
                 <h3 style={{ fontSize: '1.15rem', color: '#ffffff', fontWeight: '800' }}>
                   {selectedFinding.requirement_title || 'Business Decision & Clarification Gateway'}
@@ -2275,13 +2380,73 @@ export default function BusinessAnalysis() {
                 {selectedFinding.finding}
               </p>
 
-              <div style={{ background: 'rgba(0, 0, 0, 0.5)', padding: '12px 14px', borderRadius: '6px', borderLeft: '3px solid #ffb700' }}>
-                <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '3px' }}>
-                  Source Evidence ({selectedFinding.evidence_location}):
+              {(selectedFinding.evidence_items && selectedFinding.evidence_items.length > 0) ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px' }}>
+                  <div style={{ fontSize: '10px', color: '#94a3b8', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <FileText size={12} color="#ffb700" />
+                    Supporting BRD Evidence ({selectedFinding.evidence_items.length} Reference{selectedFinding.evidence_items.length > 1 ? 's' : ''}):
+                  </div>
+                  {selectedFinding.evidence_items.map((ev, evIdx) => (
+                    <div key={evIdx} style={{ background: 'rgba(0, 0, 0, 0.5)', padding: '10px 14px', borderRadius: '6px', borderLeft: '3px solid #ffb700' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
+                        <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: '700', textTransform: 'uppercase' }}>
+                          {ev.requirement_id ? `[${ev.requirement_id}] ` : ''}{ev.location || selectedFinding.evidence_location || 'BRD Document'}
+                        </span>
+                        <span style={{ fontSize: '10px', color: '#ffb700', fontWeight: 'bold' }}>
+                          {ev.classification || selectedFinding.evidence_classification || 'AMBIGUOUS'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#fde047', fontStyle: 'italic', lineHeight: '1.4' }}>
+                        "{ev.text || ev.quote || selectedFinding.evidence}"
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <div style={{ fontSize: '12px', color: '#fde047', fontStyle: 'italic', lineHeight: '1.4' }}>
-                  "{selectedFinding.evidence}"
+              ) : (
+                <div style={{ background: 'rgba(0, 0, 0, 0.5)', padding: '12px 14px', borderRadius: '6px', borderLeft: '3px solid #ffb700', marginBottom: '10px' }}>
+                  <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '3px' }}>
+                    Source Evidence ({selectedFinding.evidence_location}):
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#fde047', fontStyle: 'italic', lineHeight: '1.4' }}>
+                    "{selectedFinding.evidence}"
+                  </div>
                 </div>
+              )}
+
+              {/* 8-Point Material Finding Evaluation Block */}
+              <div style={{ background: 'rgba(3, 10, 24, 0.7)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                  {(() => {
+                    const badge = getModelImpactBadge(selectedFinding.model_impact);
+                    return badge ? (
+                      <span style={{ fontSize: '10px', fontWeight: '800', color: badge.color, background: badge.bg, border: badge.border, padding: '2px 8px', borderRadius: '4px' }}>
+                        Direct Model Impact: {badge.label}
+                      </span>
+                    ) : null;
+                  })()}
+                  {selectedFinding.affected_artifact && (
+                    <span style={{ fontSize: '10px', fontWeight: '700', color: 'var(--cyan-primary)', background: 'rgba(0, 240, 255, 0.1)', border: '1px solid rgba(0, 240, 255, 0.3)', padding: '2px 8px', borderRadius: '4px' }}>
+                      Affected Artifact: {selectedFinding.affected_artifact}
+                    </span>
+                  )}
+                  {selectedFinding.brd_sufficiency && (
+                    <span style={{ fontSize: '10px', fontWeight: '700', color: selectedFinding.brd_sufficiency === 'SUFFICIENT' ? 'var(--emerald)' : '#ffb700', background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.15)', padding: '2px 8px', borderRadius: '4px' }}>
+                      BRD Sufficiency: {selectedFinding.brd_sufficiency}
+                    </span>
+                  )}
+                </div>
+                {selectedFinding.why_clarification_required && (
+                  <div style={{ fontSize: '11.5px', color: '#cbd5e1', lineHeight: '1.4' }}>
+                    <strong style={{ color: 'var(--cyan-primary)' }}>Why this is an issue: </strong>
+                    {selectedFinding.why_clarification_required}
+                  </div>
+                )}
+                {selectedFinding.possible_interpretation && (
+                  <div style={{ fontSize: '11.5px', color: '#94a3b8', lineHeight: '1.4' }}>
+                    <strong style={{ color: '#38bdf8' }}>Possible Interpretations: </strong>
+                    {selectedFinding.possible_interpretation}
+                  </div>
+                )}
               </div>
             </div>
 

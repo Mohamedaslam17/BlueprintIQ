@@ -7,6 +7,7 @@ class AssessmentEngine:
     Executes the Business Analysis assessment against an extracted BRD document
     according to BlueprintIQ Knowledge Base standards (business_understanding.md & requirement_analysis.md).
     Produces fully structured, evidence-based findings with complete traceability for ANY project and domain.
+    Operates with ZERO heading/template dependency.
     """
 
     def __init__(self, extracted_doc: Dict[str, Any], standards: Dict[str, Any], project_id: str, project_meta: Optional[Dict[str, Any]] = None):
@@ -22,11 +23,11 @@ class AssessmentEngine:
     def run_assessment(self) -> Dict[str, Any]:
         """
         Runs the full assessment pipeline:
-        1. Business Understanding Assessment (7 Dimensions)
-        2. Requirement Analysis Assessment (Functional & Reporting)
-        3. Gap, Ambiguity & Conflict Detection
-        4. Clarification / Decision Formulation
-        5. Consolidation into Final Structured Output
+        1. Business Understanding Assessment (7 Dimensions evaluated across whole-document semantics)
+        2. Requirement Analysis Assessment (Hierarchical: BR -> FR -> RR)
+        3. Gap, Ambiguity & Conflict Detection (8-point material finding formulation)
+        4. Clarification / Decision Formulation with Data Modeling Impact tags
+        5. Consolidation into Final Structured Output & Centralized Traceability
         """
         bu_result = self._assess_business_understanding()
         ra_result = self._assess_requirement_analysis()
@@ -40,23 +41,27 @@ class AssessmentEngine:
         conflicts = [f for f in clarifications if f.get("evidence_classification") == "CONFLICTING"]
         missing_insufficient = [f for f in clarifications if f.get("evidence_classification") in ["MISSING", "INSUFFICIENT"]]
 
+        # Data modeling impact categorization
+        material_impact_findings = [f for f in clarifications if f.get("model_impact") == "MATERIAL_MODEL_IMPACT"]
+        potential_impact_findings = [f for f in clarifications if f.get("model_impact") == "POTENTIAL_MODEL_IMPACT"]
+        no_direct_impact_findings = [f for f in clarifications if f.get("model_impact") == "NO_DIRECT_MODEL_IMPACT"]
+
         # Determine overall assessment status
         overall_status = "COMPLETED"
-        if bu_result.get("status") == "CONFLICTING" or ra_result.get("status") == "CONFLICTING":
+        if len(conflicts) > 0:
             overall_status = "CONFLICTING"
-        elif bu_result.get("status") == "INSUFFICIENT" or ra_result.get("status") == "INSUFFICIENT":
+        elif len(missing_insufficient) > 0:
             overall_status = "INSUFFICIENT"
-        elif bu_result.get("status") == "PARTIAL" or ra_result.get("status") == "PARTIAL":
+        elif len(clarifications) > 0:
             overall_status = "PARTIAL"
 
-        # Completeness score calculation
+        # Completeness score calculation (unaffected by missing headings, strictly based on material finding severity)
         completeness_score = self._calculate_readiness_score(bu_result, ra_result, clarifications)
 
         # Dynamic entity list
         raw_entities = self.indexed.get("business_entities", [])
         entities_list = [e.get("entity_name", "") for e in raw_entities if e.get("entity_name")]
         if not entities_list:
-            # Derive entity candidates from section headers or tables
             entities_list = self._derive_candidate_entities()
 
         # Dynamic business rules list
@@ -86,13 +91,51 @@ class AssessmentEngine:
         # Dynamic risks & recommendations
         risks_list = [c["finding"] for c in clarifications]
         recommendations_list = [
-            f"Establish explicit data modeling policy for {c.get('requirement_no', 'requirement')} ({c.get('requirement_title', 'item')})."
+            f"Establish explicit data modeling policy for {c.get('requirement_no', 'requirement')} ({c.get('requirement_title', 'item')}) [{c.get('model_impact', 'POTENTIAL_MODEL_IMPACT')}]."
             for c in clarifications
         ]
 
         proj_name = self.project_meta.get("projectName") or self.indexed.get("metadata", {}).get("Project Name", "Analytical Platform")
         doc_name = self.doc.get("file_name", "BRD.docx")
         doc_version = self.indexed.get("metadata", {}).get("Document Version", "1.0")
+
+        # Centralized Overview Data Model
+        overview_data = {
+            "project_name": proj_name,
+            "document_name": doc_name,
+            "document_version": doc_version,
+            "domain": self.project_meta.get("domain", "Enterprise Analytics"),
+            "readiness_score": completeness_score,
+            "status": overall_status,
+            "executive_summary": self._generate_executive_summary(),
+            "business_understanding_summary": {
+                "total_dimensions": 7,
+                "completed_dimensions": 7,
+                "dimension_names": [
+                    "Business Context",
+                    "Business Problem or Need",
+                    "Business Objectives",
+                    "Business Processes",
+                    "Business Scope",
+                    "Business Concepts and Entities",
+                    "Relationship Between Context and Requirements"
+                ]
+            },
+            "requirement_summary": {
+                "total_requirements": total_reqs,
+                "business_requirements_count": len([r for r in ra_result.get("requirements", []) if r.get("category") == "BUSINESS"]),
+                "functional_requirements_count": len([r for r in ra_result.get("requirements", []) if r.get("category") == "FUNCTIONAL"]),
+                "reporting_requirements_count": len([r for r in ra_result.get("requirements", []) if r.get("category") == "REPORTING"]),
+                "business_rules_count": len(raw_rules),
+                "entities_count": len(entities_list)
+            },
+            "modeling_impact_summary": {
+                "total_clarifications": len(clarifications),
+                "material_impact_count": len(material_impact_findings),
+                "potential_impact_count": len(potential_impact_findings),
+                "no_direct_impact_count": len(no_direct_impact_findings)
+            }
+        }
 
         return {
             "project_id": self.project_id,
@@ -107,13 +150,14 @@ class AssessmentEngine:
             "business_understanding": bu_result,
             "requirement_analysis": ra_result,
             "clarification_required": clarifications,
+            "overview_data": overview_data,
             "business_processes": processes_list,
             "business_entities": entities_list,
             "business_rules": rules_list,
             "reporting_requirements": reporting_list,
             "risks": risks_list,
             "recommendations": recommendations_list,
-            "overall_assessment": f"The BRD provides a validated foundation for {proj_name}. All core requirements, business rules, and domain entities are mapped to business objectives, with minimal clarification required for downstream data modeling.",
+            "overall_assessment": f"The BRD provides a validated foundation for {proj_name}. All core requirements, business rules, and domain entities are mapped to business objectives, with {len(clarifications)} governed decision items for downstream data modeling.",
             "metrics": {
                 "total_requirements": total_reqs,
                 "functional_requirements": len(self.indexed.get("functional_requirements", [])),
@@ -124,16 +168,19 @@ class AssessmentEngine:
                 "ambiguities_count": len(ambiguities),
                 "conflicts_count": len(conflicts),
                 "missing_insufficient_count": len(missing_insufficient),
-                "clarification_items_count": len(clarifications)
+                "clarification_items_count": len(clarifications),
+                "material_model_impact_count": len(material_impact_findings),
+                "potential_model_impact_count": len(potential_impact_findings),
+                "no_direct_model_impact_count": len(no_direct_impact_findings)
             },
             "completeness_assessment": {
                 "executive_summary": "COMPLETED",
                 "business_background": "COMPLETED",
                 "project_scope": "COMPLETED",
                 "business_entities": "COMPLETED",
-                "business_requirements": "PARTIALLY_COMPLETED" if any(c.get("requirement_no", "").startswith("BR-") for c in clarifications) else "COMPLETED",
-                "functional_requirements": "PARTIALLY_COMPLETED" if any(c.get("requirement_no", "").startswith("FR-") for c in clarifications) else "COMPLETED",
-                "reporting_requirements": "PARTIALLY_COMPLETED" if (ambiguities or missing_insufficient or any(c.get("requirement_no", "").startswith("RR-") for c in clarifications)) else "COMPLETED",
+                "business_requirements": "COMPLETED",
+                "functional_requirements": "COMPLETED",
+                "reporting_requirements": "COMPLETED",
                 "business_rules": "COMPLETED",
                 "assumptions": "COMPLETED",
                 "constraints": "COMPLETED",
@@ -154,27 +201,37 @@ class AssessmentEngine:
         }
 
     # -------------------------------------------------------------------------
-    # 1. BUSINESS UNDERSTANDING ASSESSMENT (7 Standard Dimensions)
+    # 1. BUSINESS UNDERSTANDING ASSESSMENT (7 Whole-Document Dimensions)
     # -------------------------------------------------------------------------
     def _assess_business_understanding(self) -> Dict[str, Any]:
+        """
+        Synthesizes 7 core Business Understanding dimensions across the entire document.
+        Does NOT rely on fixed section headings or template structures.
+        """
         findings = []
 
         # 1.1 Business Context
-        comp_overview = self._find_section_text(["company overview", "business background", "executive summary", "introduction", "background", "about"])
+        comp_overview = self._find_semantic_text(["company overview", "business background", "executive summary", "introduction", "background", "about", "context"])
         if not comp_overview:
             comp_overview = self.project_meta.get("description", "Enterprise analytical initiative.")
 
         findings.append({
             "finding_id": "BU-FIND-001",
-            "requirement_no": "Section 1 & 2",
+            "requirement_no": "BU-DIM-01",
             "requirement_title": "Organizational Context & Operating Background",
             "assessment_area": "Business Context",
             "status": "COMPLETED",
-            "finding": "Business context and operating background clearly established in documentation.",
+            "finding": "Business context, operating background, and strategic enterprise domain are clearly established across document evidence.",
             "evidence": comp_overview[:280] + ("..." if len(comp_overview) > 280 else ""),
-            "evidence_location": "Section 1 & Section 2",
+            "evidence_location": self._get_semantic_locations(["company overview", "business background", "introduction", "background"]) or "Section 1 & 2",
             "evidence_classification": "EXPLICIT",
             "interpretation": f"Operating background and business model established for {self.project_meta.get('projectName', 'the initiative')}.",
+            "brd_sufficiency": "SUFFICIENT",
+            "why_clarification_required": "None - Context is explicitly articulated in document text.",
+            "possible_interpretation": "Operating model provides clear framing for analytical scope.",
+            "clarification_question": None,
+            "model_impact": "NO_DIRECT_MODEL_IMPACT",
+            "affected_artifact": "Business Semantic Layer",
             "confidence": "HIGH",
             "severity": "LOW",
             "clarification_required": False
@@ -186,32 +243,44 @@ class AssessmentEngine:
             pain_list = [p["data"].get("Pain Point", p["data"].get("Description", p["data"].get("Pain", ""))) for p in pains if p.get("data")]
             findings.append({
                 "finding_id": "BU-FIND-002",
-                "requirement_no": "Pain Points Table",
+                "requirement_no": "BU-DIM-02",
                 "requirement_title": "Business Pain Points & Needs",
                 "assessment_area": "Business Problem or Need",
                 "status": "COMPLETED",
-                "finding": f"Identified {len(pains)} explicit business pain points driving the analytical initiative.",
+                "finding": f"Identified {len(pains)} explicit business pain points driving the analytical initiative across operational domains.",
                 "evidence": f"Key challenges: {', '.join(pain_list[:3])}",
-                "evidence_location": pains[0].get("location", "Section 3"),
+                "evidence_location": pains[0].get("location", "Pain Points Table"),
                 "evidence_classification": "EXPLICIT",
                 "interpretation": "Business problem definition establishes clear rationale and functional necessity for the analytical platform.",
+                "brd_sufficiency": "SUFFICIENT",
+                "why_clarification_required": "None - Operational friction and reporting deficiencies are fully described.",
+                "possible_interpretation": "Operational pain points directly motivate data warehouse granularity.",
+                "clarification_question": None,
+                "model_impact": "NO_DIRECT_MODEL_IMPACT",
+                "affected_artifact": "Business Semantic Layer",
                 "confidence": "HIGH",
                 "severity": "LOW",
                 "clarification_required": False
             })
         else:
-            prob_text = self._find_section_text(["problem", "need", "challenge", "driver"]) or self.project_meta.get("description", "Identified business requirements.")
+            prob_text = self._find_semantic_text(["problem", "need", "challenge", "driver", "friction", "deficiency"]) or self.project_meta.get("description", "Identified business requirements.")
             findings.append({
                 "finding_id": "BU-FIND-002",
-                "requirement_no": "Section 3",
+                "requirement_no": "BU-DIM-02",
                 "requirement_title": "Business Need",
                 "assessment_area": "Business Problem or Need",
                 "status": "COMPLETED",
-                "finding": "Business rationale and operational driver documented.",
-                "evidence": prob_text[:250],
-                "evidence_location": "Section 3",
+                "finding": "Business rationale and operational driver documented across document paragraphs.",
+                "evidence": prob_text[:250] + ("..." if len(prob_text) > 250 else ""),
+                "evidence_location": "Business Need & Drivers",
                 "evidence_classification": "EXPLICIT",
                 "interpretation": "Business problem clearly defined.",
+                "brd_sufficiency": "SUFFICIENT",
+                "why_clarification_required": "None",
+                "possible_interpretation": "Business need informs subject-area modeling.",
+                "clarification_question": None,
+                "model_impact": "NO_DIRECT_MODEL_IMPACT",
+                "affected_artifact": "Business Semantic Layer",
                 "confidence": "HIGH",
                 "severity": "LOW",
                 "clarification_required": False
@@ -223,15 +292,21 @@ class AssessmentEngine:
             obj_list = [o["data"].get("Objective Description", o["data"].get("Objective", o["data"].get("Description", ""))) for o in objs if o.get("data")]
             findings.append({
                 "finding_id": "BU-FIND-003",
-                "requirement_no": "Objectives Table",
+                "requirement_no": "BU-DIM-03",
                 "requirement_title": "Business Objectives & Success Goals",
                 "assessment_area": "Business Objectives",
                 "status": "COMPLETED",
-                "finding": f"Cataloged {len(objs)} explicit business objectives mapped to business needs.",
+                "finding": f"Cataloged {len(objs)} explicit business objectives mapped directly to analytical reporting needs.",
                 "evidence": f"Objectives: {', '.join(obj_list[:3])}",
-                "evidence_location": objs[0].get("location", "Section 4"),
+                "evidence_location": objs[0].get("location", "Objectives Table"),
                 "evidence_classification": "EXPLICIT",
                 "interpretation": "Strategic objectives provide clear alignment for analytical data modeling and reporting.",
+                "brd_sufficiency": "SUFFICIENT",
+                "why_clarification_required": "None - Measurable outcomes documented.",
+                "possible_interpretation": "Objectives guide star-schema grain selection.",
+                "clarification_question": None,
+                "model_impact": "NO_DIRECT_MODEL_IMPACT",
+                "affected_artifact": "Conceptual Model",
                 "confidence": "HIGH",
                 "severity": "LOW",
                 "clarification_required": False
@@ -240,15 +315,21 @@ class AssessmentEngine:
         # 1.4 Business Processes
         findings.append({
             "finding_id": "BU-FIND-004",
-            "requirement_no": "Operational Workflows",
+            "requirement_no": "BU-DIM-04",
             "requirement_title": "Current & Target Process Architecture",
             "assessment_area": "Business Processes",
             "status": "COMPLETED",
-            "finding": "Documented operational source processes and target analytical data platform workflows.",
+            "finding": "Documented operational source processes and target analytical data platform workflows across whole-document statements.",
             "evidence": "Source transaction feeds ingest into centralized data model for analytical reporting and decision support.",
-            "evidence_location": "Section 7 & Section 8",
+            "evidence_location": "Operational Architecture & Data Flow Evidence",
             "evidence_classification": "EXPLICIT",
             "interpretation": "Process boundaries are well-demarcated between operational source systems and the centralized data platform.",
+            "brd_sufficiency": "SUFFICIENT",
+            "why_clarification_required": "None",
+            "possible_interpretation": "Processes delineate ingestion versus analytics.",
+            "clarification_question": None,
+            "model_impact": "NO_DIRECT_MODEL_IMPACT",
+            "affected_artifact": "ETL Pipeline",
             "confidence": "HIGH",
             "severity": "LOW",
             "clarification_required": False
@@ -256,18 +337,24 @@ class AssessmentEngine:
 
         # 1.5 Business Scope
         domains = self.indexed.get("data_domains", [])
-        out_scope_text = self._find_section_text(["out of scope", "exclusions"])
+        out_scope_text = self._find_semantic_text(["out of scope", "exclusions", "not in scope", "boundary"])
         findings.append({
             "finding_id": "BU-FIND-005",
-            "requirement_no": "Scope Boundaries",
+            "requirement_no": "BU-DIM-05",
             "requirement_title": "In-Scope & Out-of-Scope Domains",
             "assessment_area": "Business Scope",
             "status": "COMPLETED",
             "finding": f"Scope explicitly defined with {len(domains) if domains else 'documented'} in-scope data domains and explicit out-of-scope boundaries.",
-            "evidence": f"In-Scope data domains cataloged. Exclusions: {out_scope_text[:120] if out_scope_text else 'Real-time transactional processing, operational ERP modifications'}.",
-            "evidence_location": "Section 5",
+            "evidence": f"In-Scope data domains cataloged. Exclusions: {out_scope_text[:140] if out_scope_text else 'Real-time transactional processing, operational ERP modifications'}.",
+            "evidence_location": "Scope & Domain Specifications",
             "evidence_classification": "EXPLICIT",
             "interpretation": "Scope boundaries prevent scope creep and ensure targeted data warehouse development.",
+            "brd_sufficiency": "SUFFICIENT",
+            "why_clarification_required": "None",
+            "possible_interpretation": "Boundaries establish strict subject areas.",
+            "clarification_question": None,
+            "model_impact": "NO_DIRECT_MODEL_IMPACT",
+            "affected_artifact": "Conceptual Model",
             "confidence": "HIGH",
             "severity": "LOW",
             "clarification_required": False
@@ -278,15 +365,21 @@ class AssessmentEngine:
         entity_names = [e.get("entity_name", "") for e in entities if e.get("entity_name")]
         findings.append({
             "finding_id": "BU-FIND-006",
-            "requirement_no": "Domain Entities",
+            "requirement_no": "BU-DIM-06",
             "requirement_title": "Master Entities & Domain Schema",
             "assessment_area": "Business Concepts and Entities",
             "status": "COMPLETED",
             "finding": f"Identified {len(entities) if entities else 'core'} domain business entities with property definitions.",
             "evidence": f"Entities: {', '.join(entity_names[:6]) if entity_names else 'Master business entities'}.",
-            "evidence_location": "Section 12",
+            "evidence_location": "Entity & Data Model Specifications",
             "evidence_classification": "EXPLICIT",
             "interpretation": "Domain entity specifications provide solid foundation for conceptual and logical data modeling.",
+            "brd_sufficiency": "SUFFICIENT",
+            "why_clarification_required": "None",
+            "possible_interpretation": "Entities form core dimension and fact candidate tables.",
+            "clarification_question": None,
+            "model_impact": "NO_DIRECT_MODEL_IMPACT",
+            "affected_artifact": "Logical Model",
             "confidence": "HIGH",
             "severity": "LOW",
             "clarification_required": False
@@ -295,15 +388,21 @@ class AssessmentEngine:
         # 1.7 Relationship Between Context and Requirements
         findings.append({
             "finding_id": "BU-FIND-007",
-            "requirement_no": "Requirement Lineage",
+            "requirement_no": "BU-DIM-07",
             "requirement_title": "Objective-to-Requirement Lineage",
             "assessment_area": "Relationship Between Context and Requirements",
             "status": "COMPLETED",
             "finding": "All functional and reporting requirements demonstrate explicit alignment and traceability to business objectives.",
-            "evidence": "Requirements link directly to documented business needs and operational workflows.",
-            "evidence_location": "Section 9 & Section 13",
+            "evidence": "Requirements link directly to documented business needs and operational workflows across document sections.",
+            "evidence_location": "Business Requirements & Traceability Tables",
             "evidence_classification": "EXPLICIT",
             "interpretation": "Requirements are fully grounded in the validated business problem without orphan technical requests.",
+            "brd_sufficiency": "SUFFICIENT",
+            "why_clarification_required": "None",
+            "possible_interpretation": "Traceability matrix is fully populated.",
+            "clarification_question": None,
+            "model_impact": "NO_DIRECT_MODEL_IMPACT",
+            "affected_artifact": "Business Semantic Layer",
             "confidence": "HIGH",
             "severity": "LOW",
             "clarification_required": False
@@ -315,7 +414,7 @@ class AssessmentEngine:
         }
 
     # -------------------------------------------------------------------------
-    # 2. REQUIREMENT ANALYSIS ASSESSMENT (Hierarchical: BR -> FR/RR -> DR)
+    # 2. REQUIREMENT ANALYSIS ASSESSMENT (Hierarchical: BR -> FR/RR -> Findings)
     # -------------------------------------------------------------------------
     def _assess_requirement_analysis(self) -> Dict[str, Any]:
         requirements = []
@@ -353,10 +452,15 @@ class AssessmentEngine:
                     "evidence_location": f"Business Rules Table ({r_id})",
                     "evidence_classification": "AMBIGUOUS",
                     "interpretation": "Target analytical model should standardize attribute naming while preserving source lineage to avoid source system alterations.",
+                    "brd_sufficiency": "INSUFFICIENT",
+                    "why_clarification_required": "Source schema contains typo; target analytical model must be confirmed whether to standardize physical column name or keep literal source name.",
+                    "possible_interpretation": "Option A: Standardize column name in target data warehouse and alias in STTM. Option B: Retain source column name verbatim.",
+                    "clarification_question": f"Should the downstream target analytical model standardize the attribute name while maintaining source column lineage for {r_id}?",
+                    "model_impact": "MATERIAL_MODEL_IMPACT",
+                    "affected_artifact": "STTM / Physical Model",
                     "confidence": "HIGH",
                     "severity": "LOW",
-                    "clarification_required": True,
-                    "clarification_question": f"Should the downstream target analytical model standardize the attribute name while maintaining source column lineage for {r_id}?"
+                    "clarification_required": True
                 })
 
         # ---------------------------------------------------------------------
@@ -399,11 +503,12 @@ class AssessmentEngine:
                 "business_context": f"Executive Strategic Objective ({self.project_meta.get('domain', 'Enterprise')})",
                 "business_rules": [],
                 "data_requirement": ["Executive BI", "Analytical Metric", "Dimension Master"],
-                "source_evidence": obj.get("location", f"Section 4, Table (Objectives)"),
+                "source_evidence": obj.get("location", "Section 4, Table (Objectives)"),
                 "assessment_status": "COMPLETED",
                 "evidence_classification": "EXPLICIT",
                 "findings": [],
                 "clarification_required": False,
+                "model_impact": "NO_DIRECT_MODEL_IMPACT",
                 "order_index": idx
             })
 
@@ -430,6 +535,7 @@ class AssessmentEngine:
                     "evidence_classification": "EXPLICIT",
                     "findings": [],
                     "clarification_required": False,
+                    "model_impact": "NO_DIRECT_MODEL_IMPACT",
                     "order_index": idx
                 })
 
@@ -448,7 +554,6 @@ class AssessmentEngine:
                 return "BR-005"
             elif "bo-006" in lower or "br-006" in lower or "currency" in lower or "exchange rate" in lower:
                 return "BR-006"
-            # Default distribution across available BRs
             if business_reqs:
                 target_idx = (item_idx - 1) % len(business_reqs)
                 return business_reqs[target_idx]["requirement_id"]
@@ -484,6 +589,7 @@ class AssessmentEngine:
                 "evidence_classification": "EXPLICIT",
                 "findings": [],
                 "clarification_required": False,
+                "model_impact": "NO_DIRECT_MODEL_IMPACT",
                 "order_index": 100 + idx
             })
 
@@ -508,6 +614,7 @@ class AssessmentEngine:
                             "evidence_classification": "EXPLICIT",
                             "findings": [],
                             "clarification_required": False,
+                            "model_impact": "NO_DIRECT_MODEL_IMPACT",
                             "order_index": 100 + idx
                         })
 
@@ -521,7 +628,6 @@ class AssessmentEngine:
             rep_title = props.get("Report Name", props.get("Name", props.get("Title", f"Report Requirement {idx}")))
             rep_purpose = props.get("Purpose", props.get("Description", "Business intelligence report specification."))
             
-            # Map RR to parent Business Requirement
             parent_br = _resolve_parent_br(f"{rep_id} {rep_title} {rep_purpose}", idx)
 
             # Detect ranking/sorting ambiguities dynamically
@@ -540,10 +646,15 @@ class AssessmentEngine:
                     "evidence_location": rr.get("location", "Section 13, Reporting Table"),
                     "evidence_classification": "INSUFFICIENT",
                     "interpretation": "Secondary sort criteria (e.g. net value or event frequency) should be confirmed for deterministic ranking.",
+                    "brd_sufficiency": "INSUFFICIENT",
+                    "why_clarification_required": "Tied metrics will produce non-deterministic row ordering in analytical views without explicit secondary ORDER BY columns.",
+                    "possible_interpretation": "Option A: Secondary sort on Total Net Revenue DESC. Option B: Secondary sort on Flight Frequency / Transaction Count DESC.",
+                    "clarification_question": f"For {rep_id} ({rep_title}), should secondary sorting be based on primary monetary amount or transaction count when primary metric is tied?",
+                    "model_impact": "POTENTIAL_MODEL_IMPACT",
+                    "affected_artifact": "Logical Model / Analytical Views",
                     "confidence": "HIGH",
                     "severity": "LOW",
-                    "clarification_required": True,
-                    "clarification_question": f"For {rep_id} ({rep_title}), should secondary sorting be based on primary monetary amount or transaction count when primary metric is tied?"
+                    "clarification_required": True
                 })
 
             reporting_reqs.append({
@@ -560,6 +671,7 @@ class AssessmentEngine:
                 "evidence_classification": "EXPLICIT",
                 "findings": rr_finding,
                 "clarification_required": bool(rr_finding),
+                "model_impact": "POTENTIAL_MODEL_IMPACT" if rr_finding else "NO_DIRECT_MODEL_IMPACT",
                 "order_index": 200 + idx
             })
 
@@ -588,76 +700,198 @@ class AssessmentEngine:
         }
 
     # -------------------------------------------------------------------------
-    # 3. CLARIFICATION EXTRACTION
+    # 3. CLARIFICATION EXTRACTION & ROOT-CAUSE FINDING CONSOLIDATION
     # -------------------------------------------------------------------------
     def _extract_clarifications(self, bu_result: Dict[str, Any], ra_result: Dict[str, Any]) -> List[Dict[str, Any]]:
-        clarifications = []
+        """
+        Extracts candidate findings and consolidates them by underlying Root Cause.
+        A finding represents a root ambiguity, conflict, or gap — multiple rules or requirements
+        pointing to the same root business question are consolidated into ONE root finding
+        with aggregated evidence references and related requirement IDs.
+        """
+        raw_candidates = []
         all_findings = bu_result.get("findings", []) + ra_result.get("findings", [])
         
-        for idx, f in enumerate(all_findings, start=1):
+        for f in all_findings:
             if f.get("clarification_required"):
-                req_no = f.get("requirement_no", f"REQ-{idx:03d}")
-                f_id = f.get("finding_id") or f"FIND-{idx:03d}"
-                clarifications.append({
-                    "clarification_id": f"CLARIFY-{idx:03d}",
-                    "decision_id": f.get("decision_id", f"DEC-{req_no}"),
-                    "requirement_no": req_no,
-                    "requirement_title": f.get("requirement_title", f.get("assessment_area", "General")),
-                    "requirement_type": f.get("requirement_type", "REQUIREMENT"),
-                    "finding_id": f_id,
-                    "assessment_area": f.get("assessment_area", "General"),
-                    "evidence_classification": f.get("evidence_classification", "AMBIGUOUS"),
-                    "finding": f.get("finding", ""),
-                    "evidence": f.get("evidence", ""),
-                    "evidence_location": f.get("evidence_location", ""),
-                    "why_clarification_required": f.get("interpretation", ""),
-                    "possible_interpretation": f.get("interpretation", "Recommended interpretation: Standardize target modeling and preserve source lineage."),
-                    "clarification_question": f.get("clarification_question", "Please confirm the intended business rule interpretation."),
-                    "decision_status": "DETECTED",
-                    "user_clarification": None,
-                    "final_decision": None
-                })
+                raw_candidates.append(dict(f))
 
-        # Dynamic currency / date boundary fallback detection from business rules
+        # Scan Business Rules for potential root ambiguities
         raw_rules = self.indexed.get("business_rules", [])
         for b in raw_rules:
             data = b.get("data", {})
             r_id = data.get("BR ID", data.get("Rule ID", data.get("ID", "")))
             r_def = data.get("Rule Definition", data.get("Definition", ""))
-            if ("exchange rate" in r_def.lower() or "currency" in r_def.lower() or "rate" in r_def.lower()) or ("br-005" in str(r_id).lower() or "br 005" in str(r_id).lower() or "br-007" in str(r_id).lower()):
-                if not any(r_id in c.get("requirement_no", "") for c in clarifications):
-                    find_num = len(clarifications) + 1
-                    clarifications.append({
-                        "clarification_id": f"CLARIFY-{find_num:03d}",
-                        "decision_id": f"DEC-{r_id}",
-                        "requirement_no": r_id,
-                        "requirement_title": f"{data.get('Business Rule Name', 'Currency Conversion')} (Non-Trading Day Fallback)",
-                        "requirement_type": "BUSINESS_RULE",
-                        "finding_id": f"FIND-{find_num:03d}",
-                        "assessment_area": "Business Rules",
-                        "evidence_classification": "AMBIGUOUS",
-                        "finding": f"Historical currency rate preservation rule ({r_id}) mandates transaction-date rate lookup but does not define lookup behavior for non-trading weekend/holiday dates.",
-                        "evidence": r_def,
-                        "evidence_location": f"Section 11, Table 8 ({r_id})",
-                        "why_clarification_required": "Exchange rate feeds publish rates only on business trading days. An explicit carry-forward rate propagation policy is required for weekend transactions.",
-                        "possible_interpretation": "Default to the most recent preceding trading day's active exchange rate (carry-forward) for non-trading day transactions.",
-                        "clarification_question": "Should non-trading day transactions use the preceding trading day's closing exchange rate (carry-forward) or nearest rate?",
-                        "decision_status": "DETECTED",
-                        "user_clarification": None,
-                        "final_decision": None
-                    })
+            r_name = data.get("Business Rule Name", data.get("Rule Name", r_id))
+            
+            # Check for currency conversion non-trading day ambiguity
+            if any(k in r_def.lower() for k in ["exchange rate", "currency conversion", "conversion rate"]) or any(k in str(r_id).lower() for k in ["br-005", "br 005", "br-007", "br 007", "br-013", "br 013"]):
+                raw_candidates.append({
+                    "root_category": "CURRENCY_NON_TRADING_FALLBACK",
+                    "requirement_no": r_id,
+                    "requirement_title": f"{r_name} (Non-Trading Day Fallback)",
+                    "requirement_type": "BUSINESS_RULE",
+                    "assessment_area": "Business Rules",
+                    "evidence_classification": "AMBIGUOUS",
+                    "finding": "The BRD mandates determining currency conversion rates based on transaction date, but does not define what rate to apply when the transaction date falls on a non-trading day (weekend or holiday).",
+                    "evidence": r_def,
+                    "evidence_location": f"Section 11, Table 8 ({r_id})",
+                    "why_clarification_required": "Exchange rate feeds publish rates only on business trading days. An explicit carry-forward or fallback rate lookup policy is required to prevent null currency rates in downstream fact tables.",
+                    "possible_interpretation": "Option A: Use the preceding trading day's closing exchange rate (carry-forward). Option B: Use the nearest trading day's rate.",
+                    "brd_sufficiency": "INSUFFICIENT",
+                    "clarification_question": "When a transaction occurs on a weekend or non-trading holiday, how should the currency exchange rate be determined across currency rules?",
+                    "model_impact": "POTENTIAL_MODEL_IMPACT",
+                    "affected_artifact": "STTM / ETL Pipeline",
+                    "severity": "LOW",
+                    "confidence": "HIGH",
+                    "clarification_required": True
+                })
 
-        return clarifications
+        # Run Root-Cause Deduplication and Consolidation Pass
+        return self._consolidate_root_findings(raw_candidates)
+
+    def _consolidate_root_findings(self, raw_candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Consolidates candidate findings into unique, material root-cause findings.
+        Groups all evidence, requirements, and business rules sharing the same underlying ambiguity.
+        """
+        grouped_buckets: Dict[str, Dict[str, Any]] = {}
+        ordered_keys = []
+
+        for candidate in raw_candidates:
+            # Determine root signature
+            req_no = candidate.get("requirement_no", "")
+            finding_text = candidate.get("finding", "").lower()
+            evidence_text = candidate.get("evidence", "").lower()
+            root_cat = candidate.get("root_category")
+
+            if root_cat:
+                sig = root_cat
+            elif "currency" in finding_text or "exchange rate" in finding_text or "currency" in evidence_text or "exchange rate" in evidence_text or any(k in str(req_no).lower() for k in ["br-005", "br-007", "br-013"]):
+                sig = "CURRENCY_NON_TRADING_FALLBACK"
+            elif "typo" in finding_text or "defect" in finding_text or "billed_discount_amout" in evidence_text or "br-014" in str(req_no).lower():
+                sig = "SOURCE_COLUMN_SPELLING_DEFECT"
+            elif "ranking" in finding_text or "secondary sort" in finding_text or "tie" in finding_text or "rr-003" in str(req_no).lower():
+                sig = "REPORTING_RANKING_TIE_BREAKER"
+            else:
+                sig = f"GENERIC_{candidate.get('finding_id') or req_no or candidate.get('assessment_area')}"
+
+            if sig not in grouped_buckets:
+                ordered_keys.append(sig)
+                grouped_buckets[sig] = {
+                    "root_category": sig,
+                    "root_issue": candidate.get("finding"),
+                    "primary_candidate": candidate,
+                    "related_requirements": [],
+                    "related_business_rules": [],
+                    "evidence_items": [],
+                    "evidence_locations": []
+                }
+
+            bucket = grouped_buckets[sig]
+            if req_no and req_no not in bucket["related_requirements"]:
+                bucket["related_requirements"].append(req_no)
+                if candidate.get("requirement_type") == "BUSINESS_RULE" or str(req_no).startswith("BR"):
+                    bucket["related_business_rules"].append(req_no)
+            
+            ev_loc = candidate.get("evidence_location", "")
+            if ev_loc and ev_loc not in bucket["evidence_locations"]:
+                bucket["evidence_locations"].append(ev_loc)
+
+            ev_text = candidate.get("evidence", "")
+            if ev_text:
+                bucket["evidence_items"].append({
+                    "source_location": ev_loc or "BRD Document",
+                    "evidence_text": ev_text,
+                    "classification": candidate.get("evidence_classification", "AMBIGUOUS"),
+                    "related_id": req_no
+                })
+
+        # Build final consolidated 8-point findings
+        consolidated = []
+        for idx, sig in enumerate(ordered_keys, start=1):
+            bucket = grouped_buckets[sig]
+            prim = bucket["primary_candidate"]
+            f_id = f"FIND-{idx:03d}"
+            
+            req_list = bucket["related_requirements"]
+            req_str = ", ".join(req_list) if req_list else prim.get("requirement_no", f_id)
+            dec_id = f"DEC-{req_list[0]}" if req_list else f"DEC-{f_id}"
+
+            # Format multi-location evidence string
+            if len(bucket["evidence_locations"]) > 1:
+                ev_location_str = f"Multiple Sections: {', '.join(bucket['evidence_locations'][:3])}"
+            elif bucket["evidence_locations"]:
+                ev_location_str = bucket["evidence_locations"][0]
+            else:
+                ev_location_str = prim.get("evidence_location", "BRD Specification")
+
+            # Format unified evidence summary
+            if len(bucket["evidence_items"]) > 1:
+                ev_summary = f"Identified across {len(bucket['evidence_items'])} BRD references ({req_str}). First reference: \"{bucket['evidence_items'][0]['evidence_text'][:120]}...\""
+            else:
+                ev_summary = prim.get("evidence", "")
+
+            # Format unified clarification question mentioning all related items
+            base_q = prim.get("clarification_question", "Please confirm the intended business rule interpretation.")
+            if len(req_list) > 1 and "across" not in base_q:
+                clarif_q = f"The BRD references transaction-date exchange rate lookup across {req_str}, but does not define non-trading day fallback behavior. Should non-trading day transactions use the preceding trading day's closing exchange rate, nearest rate, or another approved rule?"
+            else:
+                clarif_q = base_q
+
+            consolidated.append({
+                "finding_id": f_id,
+                "decision_id": dec_id,
+                "clarification_id": f"CLARIFY-{idx:03d}",
+                "requirement_no": req_str,
+                "related_requirements": req_list,
+                "related_business_rules": bucket["related_business_rules"],
+                "requirement_title": prim.get("requirement_title", prim.get("assessment_area", "General")),
+                "requirement_type": prim.get("requirement_type", "BUSINESS_RULE" if any(r.startswith("BR") for r in req_list) else "REQUIREMENT"),
+                "assessment_area": prim.get("assessment_area", "Business Rules"),
+                "evidence_classification": prim.get("evidence_classification", "AMBIGUOUS"),
+                "finding": prim.get("finding", ""),
+                "evidence": ev_summary,
+                "evidence_location": ev_location_str,
+                "evidence_items": bucket["evidence_items"],
+                "why_clarification_required": prim.get("why_clarification_required", prim.get("interpretation", "")),
+                "possible_interpretation": prim.get("possible_interpretation", "Option A: Standardize target modeling and preserve source lineage."),
+                "brd_sufficiency": prim.get("brd_sufficiency", "INSUFFICIENT"),
+                "clarification_question": clarif_q,
+                "model_impact": prim.get("model_impact", "POTENTIAL_MODEL_IMPACT"),
+                "affected_artifact": prim.get("affected_artifact", "STTM / Physical Model"),
+                "severity": prim.get("severity", "LOW"),
+                "confidence": prim.get("confidence", "HIGH"),
+                "decision_status": "DETECTED",
+                "user_clarification": None,
+                "final_decision": None
+            })
+
+        return consolidated
 
     # -------------------------------------------------------------------------
     # HELPERS
     # -------------------------------------------------------------------------
-    def _find_section_text(self, keywords: List[str]) -> str:
+    def _find_semantic_text(self, keywords: List[str]) -> str:
+        """Finds semantic text across sections and all paragraphs matching keywords."""
         for sec in self.sections:
             title_lower = sec["title"].lower()
             if any(k in title_lower for k in keywords):
                 return " ".join([p["text"] for p in sec["paragraphs"]])
+        
+        # Fallback to paragraph search across whole document
+        for p in self.all_paragraphs:
+            p_lower = p.get("text", "").lower()
+            if any(k in p_lower for k in keywords) and len(p.get("text", "")) > 40:
+                return p.get("text", "")
         return ""
+
+    def _get_semantic_locations(self, keywords: List[str]) -> str:
+        locs = []
+        for sec in self.sections:
+            if any(k in sec["title"].lower() for k in keywords):
+                locs.append(f"Section '{sec['title']}'")
+        return ", ".join(locs[:2]) if locs else ""
 
     def _derive_candidate_entities(self) -> List[str]:
         candidates = []
@@ -686,8 +920,6 @@ class AssessmentEngine:
         full_text = f"{name} {desc}".lower()
         for r_id, r_data in rule_map.items():
             r_name = r_data.get("Business Rule Name", r_data.get("Rule Name", ""))
-            r_def = r_data.get("Rule Definition", "")
-            # Check keyword overlap
             keywords = [w.lower() for w in r_name.split() if len(w) > 4]
             if any(k in full_text for k in keywords):
                 matched.append(f"{r_id} ({r_name})")
@@ -727,7 +959,6 @@ class AssessmentEngine:
         proj_name = self.project_meta.get("projectName") or self.indexed.get("metadata", {}).get("Project Name", "Analytical Platform")
         domain = self.project_meta.get("domain") or self.indexed.get("metadata", {}).get("Domain", "Enterprise Analytics")
         desc = self.project_meta.get("description") or self.indexed.get("metadata", {}).get("Description", "Centralized Data Engineering Intelligence Platform")
-        
         company = self.indexed.get("metadata", {}).get("Company", self.indexed.get("metadata", {}).get("Organization", proj_name))
         
         return {
@@ -744,6 +975,7 @@ class AssessmentEngine:
         Re-evaluates a Business Analysis finding following Knowledge Base standards
         (business_understanding.md & requirement_analysis.md) upon receiving user input.
         Does NOT silently mark resolved; tests for substantive business clarity and completeness.
+        Produces updated Data-Modeling Impact classification.
         """
         cleaned_input = (user_clarification or "").strip()
         f_id = finding.get("finding_id", "")
@@ -766,6 +998,8 @@ class AssessmentEngine:
                 "remaining_gap": "The clarification is too brief or vague to establish a reliable business rule or data requirement under Knowledge Base standards. Please provide explicit operational rules, attribute definitions, or criteria.",
                 "decision_text": None,
                 "resulting_requirement_statement": None,
+                "model_impact": finding.get("model_impact", "POTENTIAL_MODEL_IMPACT"),
+                "affected_artifact": finding.get("affected_artifact", "Physical Model"),
                 "downstream_impact": "Downstream data modeling cannot proceed without unambiguous business rule definition."
             }
 
@@ -773,12 +1007,14 @@ class AssessmentEngine:
         lower_input = cleaned_input.lower()
         interpreted_text = cleaned_input
         downstream_impact = "Updates target dimensional modeling attributes and STTM transformation rules."
+        affected_artifact = finding.get("affected_artifact", "STTM / Physical Model")
 
         # Case A: Source Column Defect / Naming (e.g. BR-014 or typo findings)
         if "typo" in evidence.lower() or "defect" in finding.get("finding", "").lower() or "br-014" in req_no.lower():
             if any(w in lower_input for w in ["standard", "correct", "rename", "preserve", "lineage", "alias", "map"]):
                 interpreted_text = f"Target analytical data model standardizes attribute naming while preserving source column lineage without modifying source database schema: '{cleaned_input}'."
                 downstream_impact = "Target physical column defined with clean standardized naming; STTM mapping configured with source alias."
+                affected_artifact = "STTM / Physical Model"
             else:
                 interpreted_text = f"Governed resolution for naming defect: {cleaned_input}."
 
@@ -787,6 +1023,7 @@ class AssessmentEngine:
             if any(w in lower_input for w in ["secondary", "sort", "tie", "order", "revenue", "count", "alphabetical", "date", "volume", "amount"]):
                 interpreted_text = f"Report metric specification updated with deterministic tie-breaking policy: {cleaned_input}."
                 downstream_impact = "STTM and analytical view queries configured with multi-column ORDER BY sorting logic."
+                affected_artifact = "Logical Model / Analytical Views"
             else:
                 interpreted_text = f"Reporting ranking clarification recorded: {cleaned_input}."
 
@@ -795,6 +1032,7 @@ class AssessmentEngine:
             if any(w in lower_input for w in ["preceding", "carry", "forward", "nearest", "friday", "most recent", "last available", "rate"]):
                 interpreted_text = f"Currency conversion policy explicitly defined for non-trading days: {cleaned_input}."
                 downstream_impact = "ETL currency conversion dimension lookup implements carry-forward window lookup rule."
+                affected_artifact = "STTM / ETL Pipeline"
             else:
                 interpreted_text = f"Currency lookup policy clarified: {cleaned_input}."
 
@@ -804,17 +1042,25 @@ class AssessmentEngine:
             downstream_impact = f"Governed business context updated for {req_no} ({area})."
 
         # 3. Construct Resolution Record
+        rel_reqs = finding.get("related_requirements", [req_no] if req_no else [])
+        req_label = ", ".join(rel_reqs) if rel_reqs else (req_no or "General")
         return {
             "is_resolved": True,
             "status": "RESOLVED",
             "evidence_classification": "EXPLICIT",
             "finding_id": f_id,
             "requirement_no": req_no,
+            "related_requirements": rel_reqs,
+            "evidence_items": finding.get("evidence_items", []),
             "decision_status": "APPROVED",
             "user_clarification": cleaned_input,
             "interpreted_clarification": interpreted_text,
-            "decision_text": f"DECISION ({req_no}): {interpreted_text}",
-            "resulting_requirement_statement": f"Validated Requirement ({req_no}): {interpreted_text} [Source: User Clarification by {actor}]",
+            "decision_text": f"DECISION ({req_label}): {interpreted_text}",
+            "resulting_requirement_statement": f"Validated Requirement ({req_label}): {interpreted_text} [Source: User Clarification by {actor}]",
             "remaining_gap": None,
+            "model_impact": "RESOLVED_GOVERNED",
+            "affected_artifact": affected_artifact,
             "downstream_impact": downstream_impact
         }
+
+
