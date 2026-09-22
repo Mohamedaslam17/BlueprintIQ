@@ -455,53 +455,34 @@ export default function ProjectWorkspace() {
               </div>
             ) : (
               <div style={{ background: 'rgba(0,0,0,0.3)', padding: '2rem', borderRadius: '8px', border: '1px dashed var(--cyan-primary)', textAlign: 'center' }}>
-                <input 
-                  type="file" 
-                  accept=".pdf,.docx,.doc,.xlsx,.xls" 
-                  style={{ display: 'none' }} 
-                  ref={ssaFileInputRef}
-                  onChange={handleSSAFileChange}
-                />
-                {!uploadSSAFile ? (
-                  <>
-                    <p style={{ marginBottom: '1rem', color: 'white' }}>Connect Live PostgreSQL Source Database<br/>or upload SSA Document</p>
-                    <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>PostgreSQL (Read-Only) / DOCX / XLSX</p>
-                    <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
-                      <button 
-                        onClick={() => navigate(`/projects/${id}/data-modeling`)}
-                        style={{ padding: '8px 20px', background: 'var(--cyan-primary)', border: 'none', color: '#000', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px' }}
-                      >
-                        CONNECT POSTGRESQL
-                      </button>
-                      <button 
-                        onClick={() => ssaFileInputRef.current.click()}
-                        style={{ padding: '8px 20px', background: 'transparent', border: '1px solid rgba(255,255,255,0.25)', color: 'white', borderRadius: '6px', cursor: 'pointer', fontSize: '13px' }}
-                      >
-                        SELECT SSA FILE
-                      </button>
-                    </div>
-                    {uploadSSAError && <p style={{ color: '#ff3333', fontSize: '12px', marginTop: '1rem' }}>{uploadSSAError}</p>}
-                  </>
-                ) : (
-                  <>
-                    <p style={{ marginBottom: '1rem', color: 'var(--cyan-primary)' }}>{uploadSSAFile.name}</p>
-                    <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
-                      <button 
-                        onClick={() => { setUploadSSAFile(null); setUploadSSAError(null); }}
-                        style={{ padding: '8px 16px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: 'white', borderRadius: '6px', cursor: 'pointer' }}
-                      >
-                        CANCEL
-                      </button>
-                      <button 
-                        onClick={handleSSAUploadSubmit}
-                        disabled={isSSAUploading}
-                        style={{ padding: '8px 16px', background: 'var(--cyan-primary)', border: 'none', color: '#000', borderRadius: '6px', cursor: isSSAUploading ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
-                      >
-                        {isSSAUploading ? 'UPLOADING...' : 'UPLOAD SSA'}
-                      </button>
-                    </div>
-                  </>
-                )}
+                <p style={{ marginBottom: '0.75rem', color: 'white', fontSize: '15px', fontWeight: '500' }}>
+                  Source System Analysis & Data Modeling
+                </p>
+                <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '1.5rem', maxWidth: '440px', margin: '0 auto 1.5rem auto', lineHeight: '1.5' }}>
+                  Connect to a live PostgreSQL source database or upload an SSA document to formulate and validate data models.
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <button 
+                    onClick={() => navigate(`/projects/${id}/data-modeling`)}
+                    style={{ 
+                      padding: '12px 28px', 
+                      background: 'linear-gradient(135deg, #00f0ff 0%, #00ff88 100%)', 
+                      border: 'none', 
+                      color: '#030712', 
+                      borderRadius: '6px', 
+                      cursor: 'pointer', 
+                      fontWeight: '800', 
+                      fontSize: '13px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      boxShadow: '0 0 18px rgba(0, 240, 255, 0.35)',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    <span>⚡</span> START SOURCE SYSTEM ANALYSIS →
+                  </button>
+                </div>
               </div>
             )}
           </div>
