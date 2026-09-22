@@ -253,14 +253,22 @@ def get_data_model_review(project_id: str) -> Optional[Dict[str, Any]]:
         if res_record and res_record.result_json:
             return res_record.result_json
 
-        # Fallback to FinalContext (specifically VALIDATED_DATA_MODEL)
+        # Fallback to FinalContext (VALIDATED_DATA_MODEL or VALIDATED_SOURCE_CONTEXT)
         ctx = db.query(DBFinalContext).filter(
             DBFinalContext.project_id == project_id,
-            DBFinalContext.phase_name == "DATA_MODEL_REVIEW",
-            DBFinalContext.context_type == "VALIDATED_DATA_MODEL"
+            DBFinalContext.phase_name.in_(["DATA_MODEL_REVIEW", "SOURCE_SYSTEM_ANALYSIS"]),
+            DBFinalContext.context_type.in_(["VALIDATED_DATA_MODEL", "VALIDATED_SOURCE_CONTEXT", "SOURCE_SYSTEM_ANALYSIS"])
         ).first()
-        if ctx:
+        if ctx and ctx.context_data:
             return ctx.context_data
+
+        # Fallback to ProjectPhase approved_context
+        phase = db.query(DBProjectPhase).filter(
+            DBProjectPhase.project_id == project_id,
+            DBProjectPhase.phase_name.in_(["DATA_MODEL_REVIEW", "SOURCE_SYSTEM_ANALYSIS"])
+        ).first()
+        if phase and phase.approved_context:
+            return phase.approved_context
     return None
 
 

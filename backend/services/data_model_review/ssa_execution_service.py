@@ -525,6 +525,21 @@ FROM "{safe_schema}"."{safe_table}";'''.strip()
         db.add(audit)
         db.commit()
 
+    # 7. Synthesize Full SSA Report, Dimensional Models & Persist Authoritative Context
+    discovery_analysis = None
+    if final_status in ["COMPLETED", "PARTIAL"]:
+        try:
+            from services.data_model_review.ssa_discovery_service import execute_analysis_plan
+            discovery_analysis = execute_analysis_plan(
+                project_id=project_id,
+                config=config,
+                schema_name=target_schema,
+                selected_tables=selected_tables,
+                sample_limit=1000
+            )
+        except Exception as synth_ex:
+            logger.warning(f"Could not synthesize full SSA report automatically: {synth_ex}")
+
     return {
         "run_id": run_id,
         "project_id": project_id,
@@ -537,5 +552,7 @@ FROM "{safe_schema}"."{safe_table}";'''.strip()
         "started_at": run_start_time,
         "completed_at": run_end_time,
         "executions": serialized_executions,
+        "analysis": discovery_analysis,
+        "discovery": discovery_analysis,
         "message": f"Source System Analysis execution {final_status.lower()}: {succeeded_count} of {len(executed_records)} queries succeeded."
     }

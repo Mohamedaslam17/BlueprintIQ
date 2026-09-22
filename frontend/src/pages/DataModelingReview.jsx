@@ -145,12 +145,28 @@ const DataModelingReview = () => {
         const proj = await fetchProject(id);
         setProject(proj);
         
+        // Check if DMR analysis already exists
+        let loadedAnalysis = null;
+        try {
+          const dmrReview = await fetchDataModelReview(id);
+          if (dmrReview && dmrReview.analysis) {
+            loadedAnalysis = dmrReview.analysis;
+            setAnalysis(dmrReview.analysis);
+          }
+        } catch (e) {
+          // DMR analysis not yet generated
+        }
+
         // Load table-level analysis from live database if available
         try {
           const tableAnalysisRes = await fetchTableAnalysis(id);
           if (tableAnalysisRes && tableAnalysisRes.tables_count > 0) {
             setSourceData(tableAnalysisRes);
             setTableSSA(tableAnalysisRes.table_ssa || []);
+            setActiveTab('SSA');
+          } else if (loadedAnalysis && loadedAnalysis.table_ssa) {
+            setSourceData(loadedAnalysis);
+            setTableSSA(loadedAnalysis.table_ssa || []);
             setActiveTab('SSA');
           } else {
             const srcMeta = await fetchSourceMetadata(id);
@@ -159,17 +175,11 @@ const DataModelingReview = () => {
             }
           }
         } catch (e) {
-          // No source data yet
-        }
-
-        // Check if DMR analysis already exists
-        try {
-          const dmrReview = await fetchDataModelReview(id);
-          if (dmrReview && dmrReview.analysis) {
-            setAnalysis(dmrReview.analysis);
+          if (loadedAnalysis && loadedAnalysis.table_ssa) {
+            setSourceData(loadedAnalysis);
+            setTableSSA(loadedAnalysis.table_ssa || []);
+            setActiveTab('SSA');
           }
-        } catch (e) {
-          // DMR analysis not yet generated
         }
 
         // Load persisted analysis queries for SQL Query Workspace
@@ -590,20 +600,56 @@ const DataModelingReview = () => {
         try {
           const updatedProj = await fetchProject(id);
           setProject(updatedProj);
-          const tableRes = await fetchTableAnalysis(id);
-          if (tableRes && tableRes.tables_count > 0) {
-            setSourceData(tableRes);
-            setTableSSA(tableRes.table_ssa || []);
+
+          let report = res.analysis || res.discovery || null;
+          if (!report) {
+            try {
+              const dmrReview = await fetchDataModelReview(id);
+              if (dmrReview && dmrReview.analysis) {
+                report = dmrReview.analysis;
+              }
+            } catch (e) {}
           }
-          const dmrReview = await fetchDataModelReview(id);
-          if (dmrReview && dmrReview.analysis) {
-            setAnalysis(dmrReview.analysis);
+
+          if (report) {
+            setAnalysis(report);
+            if (report.table_ssa) {
+              setTableSSA(report.table_ssa);
+            }
           }
-          const modelRes = await fetchActiveDataModel(id);
-          if (modelRes && modelRes.data_model) {
-            setActiveDataModel(modelRes.data_model);
+
+          try {
+            const tableRes = await fetchTableAnalysis(id);
+            if (tableRes && tableRes.tables_count > 0) {
+              setSourceData(tableRes);
+              setTableSSA(tableRes.table_ssa || []);
+            } else if (report) {
+              setSourceData(report);
+            }
+          } catch (e) {
+            if (report) setSourceData(report);
           }
-        } catch (e) {}
+
+          try {
+            const modelRes = await fetchActiveDataModel(id);
+            if (modelRes && modelRes.data_model) {
+              setActiveDataModel(modelRes.data_model);
+            }
+          } catch (e) {}
+
+          try {
+            const findingsRes = await fetchDataModelFindings(id);
+            if (findingsRes && findingsRes.findings) {
+              setDmrFindings(findingsRes.findings);
+            }
+          } catch (e) {}
+
+          // Automatically switch from wizard to the full Interactive Data Modeling & SSA Report!
+          setShowDbConnect(false);
+          setActiveTab('SSA');
+        } catch (e) {
+          console.error("Post-execution refresh error", e);
+        }
       }
     } catch (err) {
       setError(err.message || "Failed to execute Source System Analysis queries.");
@@ -2401,20 +2447,44 @@ const DataModelingReview = () => {
                   <h2 style={{ fontSize: '1.8rem', color: 'white', marginBottom: '8px' }}>Source System Analysis (SSA)</h2>
                   <p style={{ color: 'var(--text-secondary)' }}>Discovered structures, column statistics, keys, and profiling from PostgreSQL source.</p>
                 </div>
-                {sourceData?.feasibility_status && (
-                  <span style={{ 
-                    padding: '6px 14px', 
-                    borderRadius: '20px', 
-                    fontSize: '12px', 
-                    fontWeight: 'bold', 
-                    fontFamily: 'monospace',
-                    background: sourceData.feasibility_status === 'SUPPORTED' ? 'rgba(52, 211, 153, 0.15)' : 'rgba(251, 191, 36, 0.15)',
-                    border: `1px solid ${sourceData.feasibility_status === 'SUPPORTED' ? 'var(--emerald)' : 'var(--amber)'}`,
-                    color: sourceData.feasibility_status === 'SUPPORTED' ? 'var(--emerald)' : 'var(--amber)'
-                  }}>
-                    FEASIBILITY: {sourceData.feasibility_status}
-                  </span>
-                )}
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <button
+                    onClick={() => setActiveTab('QUERIES')}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      fontFamily: 'monospace',
+                      background: 'rgba(0, 240, 255, 0.1)',
+                      border: '1px solid var(--cyan-primary)',
+                      color: 'var(--cyan-primary)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(0, 240, 255, 0.2)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(0, 240, 255, 0.1)'; }}
+                  >
+                    <span>⚡</span> VIEW EXECUTED SQL QUERIES ({executedQueries.length || analysisQueries.length})
+                  </button>
+                  {sourceData?.feasibility_status && (
+                    <span style={{ 
+                      padding: '6px 14px', 
+                      borderRadius: '20px', 
+                      fontSize: '12px', 
+                      fontWeight: 'bold', 
+                      fontFamily: 'monospace',
+                      background: sourceData.feasibility_status === 'SUPPORTED' ? 'rgba(52, 211, 153, 0.15)' : 'rgba(251, 191, 36, 0.15)',
+                      border: `1px solid ${sourceData.feasibility_status === 'SUPPORTED' ? 'var(--emerald)' : 'var(--amber)'}`,
+                      color: sourceData.feasibility_status === 'SUPPORTED' ? 'var(--emerald)' : 'var(--amber)'
+                    }}>
+                      FEASIBILITY: {sourceData.feasibility_status}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Phase Status & Governance Banner */}
@@ -3127,127 +3197,137 @@ const DataModelingReview = () => {
                 </div>
               </div>
 
-              {/* Queries List */}
-              {analysisQueries.length === 0 ? (
-                <div className="glass-panel" style={{ padding: '3rem', textAlign: 'center' }}>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '1rem' }}>
-                    No SQL analysis queries have been recorded yet for this project.
-                  </p>
-                  <button
-                    onClick={() => { setShowDbConnect(true); setSsaStep('CONNECT'); }}
-                    style={{ padding: '10px 18px', background: 'var(--cyan-primary)', border: 'none', color: '#000', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}
-                  >
-                    Launch PostgreSQL Analysis Wizard →
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  {analysisQueries
-                    .filter(q => {
-                      if (!queryFilter) return true;
-                      const term = queryFilter.toLowerCase();
-                      return (
-                        (q.table_name && q.table_name.toLowerCase().includes(term)) ||
-                        (q.column_name && q.column_name.toLowerCase().includes(term)) ||
-                        (q.check_name && q.check_name.toLowerCase().includes(term)) ||
-                        (q.sql_text && q.sql_text.toLowerCase().includes(term)) ||
-                        (q.status && q.status.toLowerCase().includes(term))
-                      );
-                    })
-                    .map((q, idx) => {
-                      const isSuccess = q.status === 'SUCCESS';
-                      const isFailed = q.status === 'FAILED';
-                      return (
-                        <div 
-                          key={q.query_id || idx} 
-                          className="glass-panel" 
-                          style={{ 
-                            padding: '1.5rem', 
-                            border: `1px solid ${isSuccess ? 'rgba(52, 211, 153, 0.2)' : (isFailed ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255,255,255,0.1)')}`,
-                            borderLeft: `4px solid ${isSuccess ? 'var(--emerald)' : (isFailed ? '#ef4444' : 'var(--amber)')}`
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                              <span style={{ fontFamily: 'monospace', fontSize: '12px', background: 'rgba(0, 240, 255, 0.1)', color: 'var(--cyan-primary)', padding: '3px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
-                                {q.schema_name ? `${q.schema_name}.` : ''}{q.table_name}{q.column_name ? `.${q.column_name}` : ''}
-                              </span>
-                              <span style={{ fontSize: '13px', color: 'white', fontWeight: 'bold' }}>{q.check_name}</span>
-                              <span style={{
-                                fontSize: '11px',
-                                padding: '2px 8px',
-                                borderRadius: '10px',
-                                fontFamily: 'monospace',
-                                fontWeight: 'bold',
-                                background: isSuccess ? 'rgba(52, 211, 153, 0.15)' : (isFailed ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.15)'),
-                                color: isSuccess ? 'var(--emerald)' : (isFailed ? '#ef4444' : 'var(--amber)')
-                              }}>
-                                {q.status || 'PENDING'}
-                              </span>
-                              {q.execution_duration_ms !== null && q.execution_duration_ms !== undefined && (
-                                <span style={{ fontSize: '11px', color: '#888', fontFamily: 'monospace' }}>
-                                  ⏱️ {q.execution_duration_ms} ms
+              {(() => {
+                const displayQueries = (executedQueries && executedQueries.length > 0) ? executedQueries : analysisQueries;
+                if (displayQueries.length === 0) {
+                  return (
+                    <div className="glass-panel" style={{ padding: '3rem', textAlign: 'center' }}>
+                      <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '1rem' }}>
+                        No SQL analysis queries have been recorded yet for this project.
+                      </p>
+                      <button
+                        onClick={() => { setShowDbConnect(true); setSsaStep('CONNECT'); }}
+                        style={{ padding: '10px 18px', background: 'var(--cyan-primary)', border: 'none', color: '#000', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}
+                      >
+                        Launch PostgreSQL Analysis Wizard →
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                    {displayQueries
+                      .filter(q => {
+                        if (!queryFilter) return true;
+                        const term = queryFilter.toLowerCase();
+                        return (
+                          (q.table_name && q.table_name.toLowerCase().includes(term)) ||
+                          (q.column_name && q.column_name.toLowerCase().includes(term)) ||
+                          (q.check_name && q.check_name.toLowerCase().includes(term)) ||
+                          (q.query_type && q.query_type.toLowerCase().includes(term)) ||
+                          (q.sql_text && q.sql_text.toLowerCase().includes(term)) ||
+                          (q.status && q.status.toLowerCase().includes(term))
+                        );
+                      })
+                      .map((q, idx) => {
+                        const isSuccess = q.status === 'SUCCESS' || q.status === 'COMPLETED';
+                        const isFailed = q.status === 'FAILED';
+                        const checkLabel = q.check_name || q.query_type || 'SQL QUERY';
+                        const duration = q.execution_duration_ms ?? q.duration_ms;
+                        const qId = q.query_id || q.query_execution_id || idx;
+
+                        return (
+                          <div 
+                            key={qId} 
+                            className="glass-panel" 
+                            style={{ 
+                              padding: '1.5rem', 
+                              border: `1px solid ${isSuccess ? 'rgba(52, 211, 153, 0.2)' : (isFailed ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255,255,255,0.1)')}`,
+                              borderLeft: `4px solid ${isSuccess ? 'var(--emerald)' : (isFailed ? '#ef4444' : 'var(--amber)')}`
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                <span style={{ fontFamily: 'monospace', fontSize: '12px', background: 'rgba(0, 240, 255, 0.1)', color: 'var(--cyan-primary)', padding: '3px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
+                                  {q.schema_name ? `${q.schema_name}.` : ''}{q.table_name || 'database'}{q.column_name ? `.${q.column_name}` : ''}
                                 </span>
-                              )}
+                                <span style={{ fontSize: '13px', color: 'white', fontWeight: 'bold' }}>{checkLabel}</span>
+                                <span style={{
+                                  fontSize: '11px',
+                                  padding: '2px 8px',
+                                  borderRadius: '10px',
+                                  fontFamily: 'monospace',
+                                  fontWeight: 'bold',
+                                  background: isSuccess ? 'rgba(52, 211, 153, 0.15)' : (isFailed ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.15)'),
+                                  color: isSuccess ? 'var(--emerald)' : (isFailed ? '#ef4444' : 'var(--amber)')
+                                }}>
+                                  {isSuccess ? '✓ COMPLETED' : (isFailed ? '✗ FAILED' : (q.status || 'PENDING'))}
+                                </span>
+                                {duration !== null && duration !== undefined && (
+                                  <span style={{ fontSize: '11px', color: '#888', fontFamily: 'monospace' }}>
+                                    ⏱️ {duration} ms
+                                  </span>
+                                )}
+                                {q.rows_returned !== null && q.rows_returned !== undefined && (
+                                  <span style={{ fontSize: '11px', color: '#888', fontFamily: 'monospace' }}>
+                                    📊 {q.rows_returned} rows
+                                  </span>
+                                )}
+                              </div>
+
+                              <button
+                                onClick={() => handleCopySql(qId, q.sql_text)}
+                                style={{
+                                  padding: '6px 12px',
+                                  background: copiedQueryId === qId ? 'var(--emerald)' : 'rgba(255,255,255,0.08)',
+                                  color: copiedQueryId === qId ? 'black' : 'white',
+                                  border: '1px solid rgba(255,255,255,0.15)',
+                                  borderRadius: '4px',
+                                  cursor: 'pointer',
+                                  fontSize: '12px',
+                                  fontFamily: 'monospace'
+                                }}
+                              >
+                                {copiedQueryId === qId ? '✓ Copied SQL' : '📋 Copy SQL'}
+                              </button>
                             </div>
 
-                            <button
-                              onClick={() => handleCopySql(q.query_id || idx, q.sql_text)}
-                              style={{
-                                padding: '6px 12px',
-                                background: copiedQueryId === (q.query_id || idx) ? 'var(--emerald)' : 'rgba(255,255,255,0.08)',
-                                color: copiedQueryId === (q.query_id || idx) ? 'black' : 'white',
-                                border: '1px solid rgba(255,255,255,0.15)',
-                                borderRadius: '4px',
-                                cursor: 'pointer',
-                                fontSize: '12px',
-                                fontFamily: 'monospace'
-                              }}
-                            >
-                              {copiedQueryId === (q.query_id || idx) ? '✓ Copied SQL' : '📋 Copy SQL'}
-                            </button>
+                            {q.query_purpose && (
+                              <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '10px', lineHeight: '1.4' }}>
+                                {q.query_purpose}
+                              </p>
+                            )}
+
+                            {/* Formatted SQL Code Block */}
+                            <pre style={{
+                              margin: 0,
+                              padding: '12px',
+                              background: 'rgba(0,0,0,0.6)',
+                              borderRadius: '6px',
+                              color: isFailed ? '#fca5a5' : '#a7f3d0',
+                              fontSize: '12px',
+                              fontFamily: 'monospace',
+                              whiteSpace: 'pre-wrap',
+                              overflowX: 'auto',
+                              border: '1px solid rgba(255,255,255,0.06)',
+                              marginBottom: q.result_summary_json || q.error_message || q.result_preview ? '10px' : 0
+                            }}>
+                              {q.sql_text}
+                            </pre>
+
+                            {/* Error Message */}
+                            {isFailed && q.error_message && (
+                              <div style={{ marginTop: '8px', padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '4px', color: '#f87171', fontSize: '12px', fontFamily: 'monospace' }}>
+                                <strong>Error:</strong> {q.error_message}
+                              </div>
+                            )}
                           </div>
-
-                          <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '10px', lineHeight: '1.4' }}>
-                            {q.query_purpose}
-                          </p>
-
-                          {/* Formatted SQL Code Block */}
-                          <pre style={{
-                            margin: 0,
-                            padding: '12px',
-                            background: 'rgba(0,0,0,0.6)',
-                            borderRadius: '6px',
-                            color: '#a7f3d0',
-                            fontSize: '12px',
-                            fontFamily: 'monospace',
-                            whiteSpace: 'pre-wrap',
-                            overflowX: 'auto',
-                            border: '1px solid rgba(255,255,255,0.06)',
-                            marginBottom: q.result_summary_json || q.error_message ? '10px' : 0
-                          }}>
-                            {q.sql_text}
-                          </pre>
-
-                          {/* Result Summary Preview if available */}
-                          {q.result_summary_json && (
-                            <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(0,0,0,0.3)', borderRadius: '4px', fontSize: '12px', fontFamily: 'monospace', color: '#ccc', border: '1px solid rgba(255,255,255,0.04)' }}>
-                              <strong style={{ color: 'var(--cyan-primary)' }}>Result Summary: </strong>
-                              {typeof q.result_summary_json === 'object' ? JSON.stringify(q.result_summary_json) : q.result_summary_json}
-                            </div>
-                          )}
-
-                          {/* Error Message if failed */}
-                          {q.error_message && (
-                            <div style={{ marginTop: '10px', padding: '10px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: '4px', fontSize: '12px', fontFamily: 'monospace', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-                              <strong>Execution Error: </strong>{q.error_message}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
+                        );
+                      })}
+                  </div>
+                );
+              })()}
             </div>
           )}
 

@@ -243,6 +243,8 @@ class ExecuteAnalysisRunResponse(BaseModel):
     started_at: str
     completed_at: str
     executions: List[QueryExecutionModel]
+    analysis: Optional[Dict[str, Any]] = None
+    discovery: Optional[Dict[str, Any]] = None
     message: str
 
 class AnalysisRunExecutionsResponse(BaseModel):

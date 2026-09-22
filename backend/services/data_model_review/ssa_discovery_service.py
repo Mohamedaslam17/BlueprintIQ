@@ -1214,11 +1214,18 @@ def get_source_discovery(project_id: str) -> Optional[Dict[str, Any]]:
 
         ctx = db.query(DBFinalContext).filter(
             DBFinalContext.project_id == project_id,
-            DBFinalContext.phase_name == "DATA_MODEL_REVIEW",
-            DBFinalContext.context_type.in_(["VALIDATED_SOURCE_CONTEXT", "SOURCE_SYSTEM_ANALYSIS"])
+            DBFinalContext.phase_name.in_(["DATA_MODEL_REVIEW", "SOURCE_SYSTEM_ANALYSIS"]),
+            DBFinalContext.context_type.in_(["VALIDATED_SOURCE_CONTEXT", "SOURCE_SYSTEM_ANALYSIS", "VALIDATED_DATA_MODEL"])
         ).first()
         if ctx and ctx.context_data:
             return ctx.context_data
+
+        phase = db.query(DBProjectPhase).filter(
+            DBProjectPhase.project_id == project_id,
+            DBProjectPhase.phase_name.in_(["DATA_MODEL_REVIEW", "SOURCE_SYSTEM_ANALYSIS"])
+        ).first()
+        if phase and phase.approved_context:
+            return phase.approved_context
     return None
 
 def record_table_decision(
