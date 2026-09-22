@@ -269,6 +269,13 @@ def get_data_model_review(project_id: str) -> Optional[Dict[str, Any]]:
         ).first()
         if phase and phase.approved_context:
             return phase.approved_context
+
+    # Fallback to source discovery (including on-demand query execution auto-synthesis)
+    from services.data_model_review.ssa_discovery_service import get_source_discovery
+    discovery = get_source_discovery(project_id)
+    if discovery:
+        return discovery
+
     return None
 
 

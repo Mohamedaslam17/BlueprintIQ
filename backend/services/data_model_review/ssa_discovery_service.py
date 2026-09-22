@@ -1226,6 +1226,28 @@ def get_source_discovery(project_id: str) -> Optional[Dict[str, Any]]:
         ).first()
         if phase and phase.approved_context:
             return phase.approved_context
+
+        # Auto-synthesize on-demand if live query executions exist
+        execs = db.query(DBQueryExecution).filter(
+            DBQueryExecution.project_id == project_id,
+            DBQueryExecution.table_name.isnot(None)
+        ).all()
+        if execs:
+            tables = list(set(e.table_name for e in execs if e.table_name))
+            schema = execs[0].schema_name or "public"
+            if tables:
+                config = get_preconfigured_source_config()
+                try:
+                    return execute_analysis_plan(
+                        project_id=project_id,
+                        config=config,
+                        schema_name=schema,
+                        selected_tables=tables,
+                        sample_limit=1000
+                    )
+                except Exception as ex:
+                    logger.warning(f"Could not auto-generate SSA discovery on get: {ex}")
+
     return None
 
 def record_table_decision(
