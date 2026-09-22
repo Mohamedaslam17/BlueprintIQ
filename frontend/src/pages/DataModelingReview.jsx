@@ -105,6 +105,8 @@ const DataModelingReview = () => {
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [expandedPreviewQueryId, setExpandedPreviewQueryId] = useState(null);
+  const [copiedQueryId, setCopiedQueryId] = useState(null);
+  const [isExecutingPlan, setIsExecutingPlan] = useState(false);
   const [queryFilter, setQueryFilter] = useState('');
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [discoveryStage, setDiscoveryStage] = useState(0);
@@ -583,6 +585,25 @@ const DataModelingReview = () => {
           completed_at: res.completed_at
         }));
         setAnalysisQueries(res.executions || []);
+
+        // Refresh project, source data, findings, and models so all workspace tabs are populated
+        try {
+          const updatedProj = await fetchProject(id);
+          setProject(updatedProj);
+          const tableRes = await fetchTableAnalysis(id);
+          if (tableRes && tableRes.tables_count > 0) {
+            setSourceData(tableRes);
+            setTableSSA(tableRes.table_ssa || []);
+          }
+          const dmrReview = await fetchDataModelReview(id);
+          if (dmrReview && dmrReview.analysis) {
+            setAnalysis(dmrReview.analysis);
+          }
+          const modelRes = await fetchActiveDataModel(id);
+          if (modelRes && modelRes.data_model) {
+            setActiveDataModel(modelRes.data_model);
+          }
+        } catch (e) {}
       }
     } catch (err) {
       setError(err.message || "Failed to execute Source System Analysis queries.");
@@ -1777,9 +1798,34 @@ const DataModelingReview = () => {
                           EXECUTING SSA QUERIES AGAINST SOURCE DATABASE...
                         </>
                       ) : (
-                        `⚡ EXECUTE SOURCE SYSTEM ANALYSIS QUERIES (${selectedTables.length} TABLES) →`
+                        `⚡ ${executedQueries.length > 0 ? 'RE-EXECUTE' : 'EXECUTE'} SSA QUERIES (${selectedTables.length} TABLES) →`
                       )}
                     </button>
+
+                    {executedQueries.length > 0 && (
+                      <button
+                        onClick={() => {
+                          setShowDbConnect(false);
+                          setActiveTab('SSA');
+                        }}
+                        style={{
+                          padding: '12px 24px',
+                          background: 'var(--emerald)',
+                          color: '#030712',
+                          border: 'none',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          fontWeight: '800',
+                          fontSize: '14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          boxShadow: '0 0 16px rgba(0, 255, 136, 0.35)'
+                        }}
+                      >
+                        VIEW DATA MODEL REVIEW & SSA REPORT →
+                      </button>
+                    )}
                   </div>
 
                   {/* ================= SQL WORKSPACE QUERY EXECUTIONS ================= */}
